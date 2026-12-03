@@ -71,10 +71,10 @@ read-only export/import, outcome history, and later validated evidence reuse.
 
 ## Next delivery sequence
 
-1. **Retain evidence for each concrete repair.** Use an authorized
-   sign-in and exact reviewed links. Record endpoint/read counts, completion,
-   unresolved coverage, pause/recovery behavior, and any sanitized error.
-   Require a separate explicit confirmation for execution.
+1. **Retain evidence for each concrete repair.** Download the preview
+   diagnostics JSON after a complete, unresolved, stopped, or failed attempt.
+   Use an authorized sign-in and exact reviewed links for an account-backed
+   pilot. Require a separate explicit confirmation for execution.
 2. **Verify near-capacity repairs when needed.** Confirmation checks every
    target's fresh total items against complete pagination and a stable snapshot.
    It requires room for one temporary addition per source occurrence, including

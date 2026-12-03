@@ -1,5 +1,15 @@
 # Work status
 
+## December 3, 2026 — downloadable preview diagnostics
+
+Download aggregate evidence from the last preview attempt, including when a
+scan stops before it can render results. Counts cover relay-reported Spotify
+attempts, discovered and unresolved playlists, resumed work, Liked Songs
+coverage, and cooldown status. The report contains no track, playlist, or
+account identifiers. See [rate-limit recovery](README.md#rate-limit-recovery).
+All 72 automated tests passed. Chrome downloaded and parsed the report after
+a synthetic one-playlist preview with zero write attempts.
+
 ## November 27, 2026 — reproducible repair walkthrough
 
 The [synthetic browser walkthrough](README.md#walk-through-a-selected-playlist-preview)

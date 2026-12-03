@@ -461,6 +461,7 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
         }
     }
     const elements = new Map();
+    let diagnosticBlob;
     const element = (id) => {
         if (!elements.has(id))
             elements.set(id, {
@@ -474,6 +475,7 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
                 replaceChildren() {},
                 append() {},
                 prepend() {},
+                click() {},
             });
         return elements.get(id);
     };
@@ -493,6 +495,7 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
             timer = null;
         },
         URL,
+        Blob,
         URLSearchParams,
         location: { origin: 'http://localhost' },
         localStorage: {
@@ -536,6 +539,12 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
             };
         },
     };
+    context.URL = class extends URL {
+        static createObjectURL(blob) {
+            diagnosticBlob = blob;
+            return 'blob:synthetic';
+        }
+    };
     // Run the real controller against a minimal DOM and mocked HTTP; no Spotify access.
     const source = readFileSync(new URL('./app.js', import.meta.url), 'utf8')
         .replace(/^import \{([\s\S]*?)\} from '.\/spotify.js';/, 'const {$1} = spotify;')
@@ -557,6 +566,10 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
             timer?.();
         },
         element,
+        async diagnostics() {
+            element('#savePreviewEvidence').onclick();
+            return JSON.parse(await diagnosticBlob.text());
+        },
         calls,
         originalFetch: context.fetch,
         setFetch: (fetch) => {
@@ -706,6 +719,24 @@ test('preview stops at rate-limited playlist, blocks confirmation, and makes no 
     equal(app.element('#scan').disabled, true);
     equal(app.element('#preview').hidden, true);
     equal(app.element('#status').textContent.includes('24000 seconds'), true);
+});
+
+test('preview diagnostics retain aggregate evidence without playlist or account details', async () => {
+    const app = appFixture(429);
+    await app.scan();
+    equal(app.element('#savePreviewEvidence').hidden, false);
+    const report = await app.diagnostics();
+    equal(report.outcome, 'rate-limited');
+    equal(report.failureStatus, 429);
+    equal(report.cooldown.state, 'known');
+    equal(report.likedSongs, 'checked');
+    equal(report.writeAttempts, 0);
+    equal(report.playlists.discovered, 2);
+    equal(report.playlists.unresolved, 1);
+    equal(report.lastResponse, { operation: '/v1/playlists/{id}', status: 429 });
+    if (/synthetic-account|synthetic-client|spotify:track|\/p1|\/p2|\?/.test(JSON.stringify(report)))
+        throw new Error('Preview diagnostics exposed private request details.');
+    equal(app.element('#execute').disabled, true);
 });
 
 test('unreadable playlist keeps migration unavailable', async () => {

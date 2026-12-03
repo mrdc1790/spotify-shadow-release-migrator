@@ -45,6 +45,7 @@ let stopRequested = false;
 let progress;
 let previewInspector;
 let previewScope;
+let previewEvidence;
 
 function refreshPauseUI() {
     const wait = queueSpotifyRequest.cooldownState();
@@ -137,6 +138,20 @@ const authStatus = $('#authStatus');
 function message(text, kind = '') {
     status.textContent = text;
     status.className = `status ${kind}`;
+}
+
+function savePreviewEvidence() {
+    if (!previewEvidence || scanning) return;
+    const url = URL.createObjectURL(
+        new Blob([JSON.stringify(previewEvidence, null, 2) + '\n'], {
+            type: 'application/json',
+        }),
+    );
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'spotify-preview-diagnostics.json';
+    link.click();
+    globalThis.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function showProgress(event) {
@@ -300,6 +315,14 @@ async function api(path, options = {}, recoveryProbe = false) {
     if (recoveryProbe && (!readOnly || path !== '/me/playlists?limit=1'))
         throw new Error('Availability checks must use the read-only playlist endpoint.');
     const requestUrl = readOnly ? `/spotify-read${target.pathname}${target.search}` : url;
+    const evidencePath = target.pathname.replace(
+        /\/(tracks|albums|playlists|users)\/[^/]+/g,
+        '/$1/{id}',
+    );
+    const operation = `${options.method || 'GET'} ${evidencePath}`;
+    // Keep diagnostic labels within the same narrow family as the read relay.
+    const evidenceOperation = /^\/v1\/(?:me(?:\/playlists|\/library\/contains)?|users\/\{id\}\/playlists|tracks\/\{id\}|albums\/\{id\}(?:\/tracks)?|playlists\/\{id\}(?:\/items)?)$/.test(evidencePath)
+        ? evidencePath : 'other';
     const sendRequest = recoveryProbe ? queueSpotifyRequest.probeUnknown : queueSpotifyRequest;
     const response = await sendRequest(
         async () => {
@@ -313,6 +336,7 @@ async function api(path, options = {}, recoveryProbe = false) {
             }
             if (!state.token) throw new Error('Spotify session expired. Reconnect.');
             if (!readOnly) writeAttempts++;
+            const evidence = scanning && readOnly ? previewEvidence : null;
             const result = await fetch(requestUrl, {
                 ...options,
                 headers: {
@@ -325,15 +349,23 @@ async function api(path, options = {}, recoveryProbe = false) {
             });
             if (result.status === 429) pauseAfterRequest = true;
             const count = result.headers.get('X-Spotify-Upstream-Requests');
-            if (readOnly && count !== null && /^\d+$/.test(count)) readAttempts += Number(count);
+            const reported = readOnly && count !== null && /^\d+$/.test(count)
+                ? Number(count) : null;
+            if (reported !== null) readAttempts += reported;
+            if (evidence) {
+                const bucket = evidence.reads[evidenceOperation] ??= {
+                    responses: 0, reportedUpstreamAttempts: 0, responsesWithoutAttemptCount: 0,
+                };
+                bucket.responses++;
+                if (reported === null) bucket.responsesWithoutAttemptCount++;
+                else bucket.reportedUpstreamAttempts += reported;
+                evidence.lastResponse = { operation: evidenceOperation, status: result.status };
+            }
             $('#requestCount').textContent =
                 `This page: ${readAttempts} reported Spotify read attempts; ${writeAttempts} write attempts.`;
             return result;
         },
-        `${options.method || 'GET'} ${new URL(url).pathname.replace(
-            /\/(tracks|albums|playlists|users)\/[^/]+/g,
-            '/$1/{id}',
-        )}`,
+        operation,
     );
     if (!response.ok) {
         let detail = '';
@@ -348,7 +380,6 @@ async function api(path, options = {}, recoveryProbe = false) {
             detail =
                 'The local read relay is unavailable. Stop the old server with Ctrl+C and run npm start again.';
         }
-        const operation = `${options.method || 'GET'} ${target.pathname.replace(/\/(tracks|albums|playlists|users)\/[^/]+/g, '/$1/{id}')}`;
         const error = new Error(
             `${operation}: ${detail || `Spotify request failed (${response.status}).`}`,
         );
@@ -460,10 +491,24 @@ async function scan() {
     }
     scanning = true;
     stopRequested = false;
+    const kind = document.querySelector('input[name=kind]:checked').value;
+    const startedAt = Date.now();
+    const writesBeforeScan = writeAttempts;
+    previewEvidence = {
+        format: 'spotify-preview-diagnostics-1',
+        startedAt: new Date(startedAt).toISOString(),
+        scope: $('#playlistScope').value.trim() ? 'selected-playlist' : 'library',
+        kind,
+        reads: {},
+        lastResponse: null,
+        likedSongs: $('#playlistScope').value.trim() ? 'excluded' : 'unchecked',
+    };
+    $('#savePreviewEvidence').hidden = true;
     refreshPauseUI();
     previewReady = false;
     state.targets = [];
     state.libraryTarget = null;
+    state.skipped = [];
     try {
         $('#scan').disabled = true;
         $('#execute').disabled = true;
@@ -482,7 +527,7 @@ async function scan() {
             source: $('#source').value.trim(),
             destination: $('#destination').value.trim(),
             ...(playlistScope && { playlistScope }),
-            kind: document.querySelector('input[name=kind]:checked').value,
+            kind,
         });
         resumeAvailable = true;
         // Retain memory fallback in this tab, but never share it across accounts/apps.
@@ -507,17 +552,9 @@ async function scan() {
                 throw new Error('Spotify did not return the selected playlist name.');
             playlists = [{ id: playlistId, name: playlist.name }];
         } else {
-            const allUris = [
-                ...new Set(resolved.replacements.flatMap((r) => [r.sourceUri, r.destinationUri])),
-            ];
             playlists = await collectPages(`${API_BASE}/me/playlists?limit=50`, api);
-            state.libraryTarget = findLibraryTarget(
-                resolved.replacements,
-                await inspectLibrary(allUris),
-            );
         }
         const contents = new Map();
-        state.skipped = [];
         progress = {
             total: playlists.length,
             checked: 0,
@@ -528,6 +565,16 @@ async function scan() {
             changed: new Set(),
         };
         showProgress();
+        if (!playlistId) {
+            const allUris = [
+                ...new Set(resolved.replacements.flatMap((r) => [r.sourceUri, r.destinationUri])),
+            ];
+            state.libraryTarget = findLibraryTarget(
+                resolved.replacements,
+                await inspectLibrary(allUris),
+            );
+            previewEvidence.likedSongs = 'checked';
+        }
         for (let i = 0; i < playlists.length; i++) {
             message(`Scanning playlist ${i + 1} of ${playlists.length}: ${playlists[i].name}`);
             try {
@@ -557,12 +604,37 @@ async function scan() {
         state.targets = findTargets(playlists, contents, state.replacements);
         previewReady = state.skipped.length === 0;
         render(resolved.replacements, playlistId ? playlists[0] : null);
+        previewEvidence.outcome = previewReady ? 'complete' : 'unresolved';
     } catch (error) {
+        previewEvidence.outcome = stopRequested ? 'stopped'
+            : error.status === 429 ? 'rate-limited' : 'failed';
+        previewEvidence.failureStatus = Number.isInteger(error.status) ? error.status : null;
         state.targets = [];
         state.libraryTarget = null;
         message(`Preview incomplete. ${error.message} Saved pages will be revalidated on resume.`, 'error');
     } finally {
+        const finishedAt = Date.now();
+        const wait = queueSpotifyRequest.cooldownState();
+        Object.assign(previewEvidence, {
+            finishedAt: new Date(finishedAt).toISOString(),
+            elapsedMs: finishedAt - startedAt,
+            writeAttempts: writeAttempts - writesBeforeScan,
+            playlists: progress && {
+                discovered: progress.total,
+                attempted: progress.checked,
+                unresolved: progress.unresolved,
+                reused: progress.reused.size,
+                resumed: progress.resumed.size,
+                changed: progress.changed.size,
+                pagesFetched: progress.pages,
+                accessDenied: state.skipped.filter((entry) => entry.status === 403).length,
+            },
+            cooldown: wait.unknown ? { state: 'unknown' } : wait.paused
+                ? { state: 'known', retryAt: new Date(wait.retryAt).toISOString() }
+                : { state: 'none' },
+        });
         scanning = false;
+        $('#savePreviewEvidence').hidden = false;
         refreshPauseUI();
     }
 }
@@ -806,6 +878,7 @@ for (const kind of ['track', 'album'])
 globalThis.addEventListener?.('storage', refreshPauseUI);
 $('#connect').addEventListener('click', login);
 $('#scan').addEventListener('click', scan);
+$('#savePreviewEvidence').addEventListener('click', savePreviewEvidence);
 $('#stopScan').addEventListener('click', () => {
     stopRequested = true;
     refreshPauseUI();
@@ -821,6 +894,8 @@ $('#disconnect').addEventListener('click', async () => {
         erased = false;
     }
     sessionStorage.clear();
+    previewEvidence = null;
+    $('#savePreviewEvidence').hidden = true;
     localStorage.removeItem('refresh_token');
     if (erased) location.reload();
     else {

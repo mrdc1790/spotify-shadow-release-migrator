@@ -177,6 +177,14 @@ The incident report describes the initial fix; the behavior below supersedes its
 
 ## Rate-limit recovery
 
+After a preview attempt ends, use **Download preview diagnostics**. The JSON
+records elapsed time, scope, coverage counts, saved-page recovery, the last
+read response, and the cooldown state. Endpoint counts use the upstream
+attempt totals reported by the local relay. The button also appears after a
+failed or stopped scan. The file omits account, playlist, and track identifiers,
+titles, credentials, query strings, and provider error text. It describes the
+latest attempt in this tab and carries no migration approval.
+
 Track previews use two sequential `GET /tracks/{id}` requests. Spotify removed
 batch `GET /tracks?ids=...` for development-mode apps; see the
 [February 2026 migration guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide).
