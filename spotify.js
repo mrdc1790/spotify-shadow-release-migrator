@@ -350,11 +350,13 @@ export function buildAlbumReplacements(sourceTracks, destinationTracks) {
         throw new Error(
             `The albums have different track counts (${sourceTracks.length} vs ${destinationTracks.length}), so they cannot be safely paired.`,
         );
-    const byPosition = new Map(
-        destinationTracks.map((track) => [`${track.disc_number}:${track.track_number}`, track]),
-    );
+    const position = (track) => `${track.disc_number}:${track.track_number}`;
+    const byPosition = new Map(destinationTracks.map((track) => [position(track), track]));
+    if (byPosition.size !== destinationTracks.length ||
+        new Set(sourceTracks.map(position)).size !== sourceTracks.length)
+        throw new Error('The album has duplicate disc and track positions.');
     const replacements = sourceTracks.map((source) => {
-        const destination = byPosition.get(`${source.disc_number}:${source.track_number}`);
+        const destination = byPosition.get(position(source));
         if (!destination)
             throw new Error(
                 `No destination match for disc ${source.disc_number}, track ${source.track_number}: ${source.name}.`,
@@ -367,9 +369,16 @@ export function buildAlbumReplacements(sourceTracks, destinationTracks) {
             position: `${source.disc_number}.${source.track_number}`,
         };
     });
-    if (new Set(replacements.map((item) => item.destinationUri)).size !== replacements.length)
+    const sourceUris = new Set(replacements.map((item) => item.sourceUri));
+    const destinationUris = new Set(replacements.map((item) => item.destinationUri));
+    if (sourceUris.size !== replacements.length || destinationUris.size !== replacements.length
+        || replacements.some((item) => !item.sourceUri || !item.destinationUri))
         throw new Error('The album mapping is ambiguous. No changes were made.');
-    return replacements;
+    const changes = replacements.filter((item) => item.sourceUri !== item.destinationUri);
+    if (changes.some((item) => sourceUris.has(item.destinationUri)))
+        throw new Error('A changed destination is also a source track. Use separate track previews.');
+    if (!changes.length) throw new Error('The albums contain the same track IDs in the same positions.');
+    return changes;
 }
 export function findTargets(playlists, contents, replacements) {
     const sources = new Set(replacements.map((r) => r.sourceUri));
@@ -377,25 +386,19 @@ export function findTargets(playlists, contents, replacements) {
     return playlists.flatMap((playlist) => {
         const rows = contents.get(playlist.id);
         if (!rows) return [];
-        const uris = rows.map(itemUri),
-            count = (values) =>
-                Object.fromEntries(
-                    [...values].map((uri) => [uri, uris.filter((value) => value === uri).length]),
-                ),
-            sourceUris = [...new Set(uris.filter((uri) => sources.has(uri)))],
-            occurrences = sourceUris.reduce(
-                (total, uri) => total + uris.filter((value) => value === uri).length,
-                0,
-            );
+        const observed = counts(rows);
+        const count = (values) => Object.fromEntries([...values].map((uri) => [uri, observed[uri] || 0]));
+        const sourceUris = Object.keys(observed).filter((uri) => sources.has(uri));
+        const occurrences = sourceUris.reduce((total, uri) => total + observed[uri], 0);
         if (!occurrences) return [];
         return [
             {
                 ...playlist,
                 occurrences,
                 sourceUris,
-                destinationUrisPresent: [...new Set(uris.filter((uri) => destinations.has(uri)))],
-                sourceCounts: count(sourceUris),
-                destinationCounts: count([...new Set(uris.filter((uri) => destinations.has(uri)))]),
+                destinationUrisPresent: Object.keys(observed).filter((uri) => destinations.has(uri)),
+                sourceCounts: count(sources),
+                destinationCounts: count(destinations),
             },
         ];
     });
@@ -442,6 +445,11 @@ export async function runSafeMigration(targets, replacements, api, inspectPlayli
     const additions = targets.map((target) =>
         target.sourceUris.flatMap((uri) => Array(target.sourceCounts?.[uri] || 1).fill(bySource.get(uri))),
     );
+    const expectedDestinations = targets.map((target, i) => {
+        const expected = { ...target.destinationCounts };
+        for (const uri of additions[i]) expected[uri] = (expected[uri] || 0) + 1;
+        return expected;
+    });
     const results = targets.map((t) => ({
         id: t.id,
         name: t.name,
@@ -450,6 +458,9 @@ export async function runSafeMigration(targets, replacements, api, inspectPlayli
         removed: false,
         addCount: 0,
         removeCount: t.occurrences || t.sourceUris.length,
+        preflightVersion: null,
+        replacementVersion: null,
+        finalVersion: null,
         error: null,
     }));
     if (!inspectPlaylist)
@@ -465,6 +476,7 @@ export async function runSafeMigration(targets, replacements, api, inspectPlayli
         try {
             const inspection = await inspectPlaylist(results[i].id),
                 actual = counts(inspection.rows);
+            results[i].preflightVersion = inspection.snapshotId ?? null;
             if (
                 !sameCounts(
                     targets[i].sourceCounts ||
@@ -511,16 +523,10 @@ export async function runSafeMigration(targets, replacements, api, inspectPlayli
         const result = results[i],
             target = targets[i];
         try {
-            const inspection = await inspectPlaylist(result.id),
-                actual = counts(inspection.rows),
-                expectedDest = { ...target.destinationCounts };
-            for (const [source, count] of Object.entries(
-                target.sourceCounts || Object.fromEntries(target.sourceUris.map((uri) => [uri, 1])),
-            )) {
-                const destination = bySource.get(source);
-                expectedDest[destination] = (expectedDest[destination] || 0) + count;
-            }
-            if (!sameCounts(expectedDest, actual) || !sameCounts(target.sourceCounts || {}, actual))
+            const inspection = await inspectPlaylist(result.id);
+            const actual = counts(inspection.rows);
+            result.replacementVersion = inspection.snapshotId ?? null;
+            if (!sameCounts(expectedDestinations[i], actual) || !sameCounts(target.sourceCounts || {}, actual))
                 throw new Error(
                     'Fresh verification did not find every replacement; source tracks were kept.',
                 );
@@ -544,9 +550,14 @@ export async function runSafeMigration(targets, replacements, api, inspectPlayli
                     body: JSON.stringify({ items, snapshot_id: inspection.snapshotId }),
                 }),
             );
-            const afterDelete = counts((await inspectPlaylist(result.id)).rows);
-            if (target.sourceUris.some((uri) => afterDelete[uri]))
+            const final = await inspectPlaylist(result.id);
+            result.finalVersion = final.snapshotId ?? null;
+            const afterDelete = counts(final.rows);
+            if (Object.keys(target.sourceCounts || Object.fromEntries(target.sourceUris.map((uri) => [uri, 1])))
+                .some((uri) => afterDelete[uri]))
                 throw new Error('Spotify did not verify every source removal.');
+            if (!sameCounts(expectedDestinations[i], afterDelete))
+                throw new Error('Final playlist readback could not verify every destination copy.');
             result.removed = true;
         } catch (error) {
             result.error = error.message;

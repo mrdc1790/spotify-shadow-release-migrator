@@ -47,6 +47,7 @@ let progress;
 let previewInspector;
 let previewScope;
 let previewEvidence;
+let repairReceipt;
 
 function refreshPauseUI() {
     const wait = queueSpotifyRequest.cooldownState();
@@ -143,14 +144,18 @@ function message(text, kind = '') {
 
 function savePreviewEvidence() {
     if (!previewEvidence || scanning) return;
+    downloadJSON(previewEvidence, 'spotify-preview-diagnostics.json');
+}
+
+function downloadJSON(documentData, filename) {
     const url = URL.createObjectURL(
-        new Blob([JSON.stringify(previewEvidence, null, 2) + '\n'], {
+        new Blob([JSON.stringify(documentData, null, 2) + '\n'], {
             type: 'application/json',
         }),
     );
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'spotify-preview-diagnostics.json';
+    link.download = filename;
     link.click();
     globalThis.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -376,7 +381,19 @@ async function api(path, options = {}, recoveryProbe = false) {
                 state.token = await refresh();
             }
             if (!state.token) throw new Error('Spotify session expired. Reconnect.');
-            if (!readOnly) writeAttempts++;
+            let attempt;
+            if (!readOnly) {
+                writeAttempts++;
+                if (executing && repairReceipt) {
+                    const playlist = target.pathname.match(/^\/v1\/playlists\/([A-Za-z0-9]{22})\/items$/);
+                    const writeTarget = playlist?.[1] || (target.pathname === '/v1/me/library' ? 'liked' : null);
+                    if (writeTarget) {
+                        attempt = { target: writeTarget, method: options.method,
+                            at: new Date().toISOString(), http_status: null };
+                        repairReceipt.writes.push(attempt);
+                    }
+                }
+            }
             const evidence = scanning && readOnly ? previewEvidence : null;
             const result = await fetch(requestUrl, {
                 ...options,
@@ -388,6 +405,7 @@ async function api(path, options = {}, recoveryProbe = false) {
                     ...options.headers,
                 },
             });
+            if (attempt) attempt.http_status = result.status;
             if (result.status === 429) pauseAfterRequest = true;
             const count = result.headers.get('X-Spotify-Upstream-Requests');
             const reported = readOnly && count !== null && /^\d+$/.test(count)
@@ -775,11 +793,30 @@ async function execute() {
     if (!state.targets.length && !state.libraryTarget?.affected) return;
     previewReady = false;
     executing = true;
+    const playlistOnly = state.libraryTarget === null;
+    repairReceipt = {
+        format: 'spotify-migrator-outcome-1',
+        id: crypto.randomUUID(),
+        account: state.accountId,
+        legacy_account: state.legacyAccountId,
+        started_at: new Date().toISOString(),
+        phase: 'stopped',
+        mappings: state.replacements.map((item) => ({
+            source_uri: item.sourceUri, destination_uri: item.destinationUri,
+        })),
+        playlists: state.targets.map((target) => ({
+            id: target.id,
+            preflight_version: null, replacement_version: null, final_version: null,
+            replacement_verified: false, final_verified: false,
+        })),
+        liked_songs: playlistOnly ? 'excluded' : 'unchecked',
+        writes: [],
+    };
+    $('#saveRepairReceipt').hidden = true;
     refreshPauseUI();
     $('#execute').disabled = true;
     $('#scan').disabled = true;
     try {
-        const playlistOnly = state.libraryTarget === null;
         message(
             playlistOnly
                 ? 'Re-checking the selected playlist before migration…'
@@ -795,16 +832,26 @@ async function execute() {
                     library = await prepareLibraryMigration(
                         state.libraryTarget, state.replacements, api, inspectLibrary,
                     );
+                    if (!playlistOnly) repairReceipt.liked_songs = library.phase;
                     if (!['prepared', 'not-affected'].includes(library.phase))
                         throw new Error(library.error || 'Liked Songs could not be verified.');
                 },
             ),
             list = $('#playlistList');
+        repairReceipt.phase = outcome.phase;
+        repairReceipt.playlists = outcome.results.map((row) => ({
+            id: row.id,
+            preflight_version: row.preflightVersion,
+            replacement_version: row.replacementVersion,
+            final_version: row.finalVersion,
+            replacement_verified: row.verified,
+            final_verified: row.removed,
+        }));
         list.replaceChildren();
         for (const r of outcome.results) {
             const li = document.createElement('li');
             li.className = r.removed ? 'done' : 'warning';
-            li.textContent = `${r.name} — ${r.removed ? 'migrated' : r.verified ? 'verified; source removal failed' : r.added ? 'replacement added but verification failed; source kept' : r.error || 'migration stopped safely'}`;
+            li.textContent = `${r.name} — ${r.removed ? 'migrated' : r.verified ? r.error || 'replacement verified; final migration incomplete' : r.added ? 'replacement added but verification failed; source kept' : r.error || 'migration stopped safely'}`;
             list.append(li);
         }
         if (outcome.phase === 'preflight-failed') {
@@ -836,6 +883,8 @@ async function execute() {
         }
         const liked = await finishLibraryMigration(library, api, inspectLibrary),
             likedRow = document.createElement('li');
+        repairReceipt.liked_songs = liked.phase;
+        if (!['complete', 'not-affected'].includes(liked.phase)) repairReceipt.phase = 'liked-incomplete';
         likedRow.className =
             liked.phase === 'complete' || liked.phase === 'not-affected' ? 'done' : 'warning';
         likedRow.textContent = `Liked Songs — ${liked.phase === 'complete' ? 'migrated and verified' : liked.phase === 'not-affected' ? 'source was not liked' : liked.error}`;
@@ -850,9 +899,12 @@ async function execute() {
             status.className = 'status success';
         refreshPauseUI();
     } catch (error) {
+        repairReceipt.phase = 'stopped';
         message(`Migration stopped: ${error.message}`, 'error');
     } finally {
+        repairReceipt.finished_at = new Date().toISOString();
         executing = false;
+        $('#saveRepairReceipt').hidden = false;
         refreshPauseUI();
     }
 }
@@ -920,6 +972,10 @@ globalThis.addEventListener?.('storage', refreshPauseUI);
 $('#connect').addEventListener('click', login);
 $('#scan').addEventListener('click', scan);
 $('#savePreviewEvidence').addEventListener('click', savePreviewEvidence);
+$('#saveRepairReceipt').addEventListener('click', () => {
+    if (repairReceipt?.finished_at && !executing)
+        downloadJSON(repairReceipt, 'spotify-migration-outcome.json');
+});
 $('#catalogHandoff').addEventListener('change', openCatalogHandoff);
 $('#stopScan').addEventListener('click', () => {
     stopRequested = true;
@@ -942,6 +998,8 @@ $('#disconnect').addEventListener('click', async () => {
     $('#catalogStatus').textContent = '';
     previewEvidence = null;
     $('#savePreviewEvidence').hidden = true;
+    repairReceipt = null;
+    $('#saveRepairReceipt').hidden = true;
     localStorage.removeItem('refresh_token');
     if (erased) location.reload();
     else {

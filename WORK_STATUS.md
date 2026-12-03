@@ -1,5 +1,15 @@
 # Work status
 
+## December 3, 2026 — final verification and repair outcomes
+
+Album previews skip unchanged IDs and reject ambiguous source/destination
+overlap. Playlist preflight detects newly present mapped tracks. Final
+playlist verification now checks that every expected replacement copy remains
+after source removal. [Download the private outcome](README.md#save-a-confirmed-repair-outcome)
+and archive it in the catalog after the attempt. All 75 tests passed. Chrome
+downloaded a synthetic incomplete result, and the catalog imported it once
+across two attempts.
+
 ## December 3, 2026 — review saved catalog placements
 
 Open a v1 catalog handoff to review a captured track pair and its placement

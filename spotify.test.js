@@ -8,6 +8,7 @@ import { readFileSync } from 'fs';
 import { runInNewContext } from 'vm';
 import * as spotify from './spotify.js';
 import { createPreviewStore } from './preview-store.js';
+import { webcrypto } from 'node:crypto';
 import { reviewCatalogHandoff } from './catalog-handoff.js';
 import { rejects, throws } from 'assert/strict';
 import {
@@ -109,6 +110,16 @@ test('rejects albums with different track counts', () => {
     }
     equal(threw, true);
 });
+test('album mapping skips unchanged tracks and rejects conflicting source identities', () => {
+    const album = (...uris) => uris.map((uri, i) => ({
+        disc_number: 1, track_number: i + 1, uri, name: uri,
+    }));
+    const changed = buildAlbumReplacements(album('shared', 'old'), album('shared', 'new'));
+    equal(changed.map(({ sourceUri, destinationUri }) => [sourceUri, destinationUri]), [['old', 'new']]);
+    throws(() => buildAlbumReplacements(album('a', 'a'), album('b', 'c')), /ambiguous/);
+    throws(() => buildAlbumReplacements(album('a', 'b'), album('b', 'c')), /also a source/);
+    throws(() => buildAlbumReplacements(album('a'), album('a')), /same track IDs/);
+});
 test('never removes anything when an add fails', async () => {
     const calls = [],
         api = async (p, o) => {
@@ -208,6 +219,31 @@ test('stops if the playlist changed after preview', async () => {
     );
     equal(out.phase, 'preflight-failed');
     equal(calls, []);
+});
+
+test('preflight detects newly present mapped tracks and final readback checks every destination', async () => {
+    const tracks = (...uris) => uris.map((uri) => ({ item: { uri } }));
+    const replacements = [{ sourceUri: 'a', destinationUri: 'b' }, { sourceUri: 'c', destinationUri: 'd' }];
+    const targets = spotify.findTargets([{ id: 'p' }], new Map([['p', tracks('a', 'a', 'b')]]), replacements);
+    const calls = [];
+    const api = async (_path, options) => calls.push(options.method);
+    for (const extra of ['c', 'd']) {
+        const outcome = await runSafeMigration(targets, replacements, api,
+            async () => ({ rows: tracks('a', 'a', 'b', extra), total: 4, snapshotId: '1' }));
+        equal(outcome.phase, 'preflight-failed');
+        equal(calls, []);
+    }
+    const reads = [tracks('a', 'a', 'b'), tracks('a', 'a', 'b', 'b', 'b'), tracks('b', 'b')];
+    const outcome = await runSafeMigration(targets, replacements, api, async () => {
+        const rows = reads.shift();
+        return { rows, total: rows.length, snapshotId: String(3 - reads.length) };
+    });
+    equal(calls, ['POST', 'DELETE']);
+    equal(outcome.phase, 'remove-partial');
+    equal(outcome.results[0].removed, false);
+    equal(outcome.results[0].finalVersion, '3');
+    if (!outcome.results[0].error.includes('destination copy'))
+        throw new Error('Incomplete destination readback was not explained.');
 });
 
 test('checks every playlist capacity before any write, including Liked Songs preparation', async () => {
@@ -498,6 +534,7 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
         },
         URL,
         Blob,
+        crypto: webcrypto,
         URLSearchParams,
         location: { origin: 'http://localhost' },
         localStorage: {
@@ -573,6 +610,10 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
             element('#savePreviewEvidence').onclick();
             return JSON.parse(await diagnosticBlob.text());
         },
+        async outcome() {
+            element('#saveRepairReceipt').onclick();
+            return JSON.parse(await diagnosticBlob.text());
+        },
         calls,
         originalFetch: context.fetch,
         setFetch: (fetch) => {
@@ -635,6 +676,15 @@ test('preview and execution stay within the selected playlist', async () => {
     equal(rows, Array(3).fill(spotify.trackUri(destination)));
     equal(app.calls.filter(([, method]) => method !== 'GET').map(([, method]) => method), ['POST', 'DELETE']);
     equal(app.calls.some(([url]) => /\/me\/(?:playlists|library)/.test(url)), false);
+    const outcome = await app.outcome();
+    equal(outcome.phase, 'complete');
+    equal(outcome.liked_songs, 'excluded');
+    equal(outcome.playlists[0], {
+        id: playlist, preflight_version: 'v1', replacement_version: 'v2', final_version: 'v3',
+        replacement_verified: true, final_verified: true,
+    });
+    equal(outcome.writes.map(({ method, target, http_status }) =>
+        [method, target, http_status]), [['POST', playlist, 201], ['DELETE', playlist, 200]]);
     equal(spotifyReadTarget(`/v1${path}?fields=name`).searchParams.get('fields'), 'name');
     await rejects(async () => spotifyReadTarget(`/v1${path}/items?fields=name`), /Unsupported fields/);
 });

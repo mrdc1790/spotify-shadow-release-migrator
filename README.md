@@ -25,7 +25,7 @@ integration work.
 ## What it does
 
 - **Track mode:** replace one specific track with another.
-- **Album mode:** pair two album releases by disc number + track number, then replace every source-album track found in your playlists.
+- **Album mode:** pair track positions by disc and track number, skip unchanged track IDs, and replace the remaining mapped tracks found in your playlists. Ambiguous or overlapping replacements stop before playlist discovery.
 - Shows the exact track mapping, Liked Songs state, and affected playlists before changing anything.
 - Track labels include the requested IDs and available album/date metadata, so
   two identically titled releases can still be distinguished during review.
@@ -34,7 +34,21 @@ integration work.
   not cancel the replacement occurrence that the source contributes.
 - Removes all occurrences of each source track after the add phase succeeds.
 
-Spotify has no multi-playlist transaction. A rare failure during the final removal phase can leave both releases in a playlist; the results identify that playlist. This intentionally fails in the safer direction.
+Final playlist reads verify both source removal and the expected destination
+count, including copies that were present before the repair. Spotify has no
+multi-playlist transaction. A partial result may leave both releases in a
+playlist or leave the final state uncertain.
+
+### Save a confirmed repair outcome
+
+When an attempt finishes, click **Download private repair outcome**. The file
+records the exact mappings, affected playlist IDs, observed playlist versions,
+write attempts and response status, and the completed readback checks. A null
+HTTP status means the browser received no response for that attempt. Keep this
+file private. The catalog can
+[archive it as history](https://github.com/mrdc1790/personal-music-library/blob/main/docs/EXAMPLES.md#archive-a-browser-repair-outcome).
+Download it before closing the tab. After an unexpected closure, inspect
+Spotify and build a new preview before considering another repair.
 
 ## Cross-client disagreement and current scope
 
