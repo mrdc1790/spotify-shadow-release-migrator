@@ -14,20 +14,13 @@ to shuffle across playlist volumes for ongoing curation. Use this tool for a
 specific track or release repair that needs a reviewed replacement.
 [Spotify folder playback guide](https://community.spotify.com/forum/en/discussion/7411628/playlist-folders-are-now-available-on-mobile-here-s-how-to-organize-your-playlists).
 
-## Implementation and plan status — October 27, 2026
+## Implementation and plan status
 
-The committed implementation includes persistent preview recovery, resume/stop,
-progress and fallback reporting, and fresh validation before confirmed writes.
-The personal-library database was not extended or populated by that recovery
-work. A catalog exporter/browser importer and browser mutation journal remain
-planned; recovery can be used without them. See the
-[current delivery plan](UPDATED_PLAN.md) for ownership, dependencies, integration
-acceptance, and the remaining authenticated test for the supplied track pair.
-
-October 27 checks passed 65 migrator tests and 11 catalog tests. The October 22
-browser close/reopen smoke test was synthetic. These checks do not establish a
-verified deployed release or successful account migration. The recovery code and
-plans are committed; see [work status](WORK_STATUS.md) for next actions and limits.
+The app supports persistent preview recovery, one-playlist repair, fresh
+capacity checks, downloadable preview diagnostics, and offline review of a
+saved catalog handoff. The [delivery plan](UPDATED_PLAN.md) and
+[work status](WORK_STATUS.md) track the remaining account-backed pilots and
+integration work.
 
 ## What it does
 
@@ -286,10 +279,13 @@ these changes. The sibling code/tests were inspected; no companion edit is neede
 ## Related catalog project
 
 The [shared integration roadmap](https://github.com/mrdc1790/personal-music-library/blob/main/docs/CATALOG_MIGRATOR_ROADMAP.md) is authoritative for cross-project
-ownership and acceptance criteria. Resume the planned bridge after a manual
-repair trial demonstrates value. The catalog owns discovery, history, and
-evidence. This browser is the preferred future interface for reviewed execution.
-The catalog's existing Python migration commands retain their own restrictions.
+ownership and acceptance criteria. Expand **Review a saved catalog handoff** to
+open a version 1 file from the catalog's
+[`export-migrator` walkthrough](https://github.com/mrdc1790/personal-music-library/blob/main/docs/EXAMPLES.md#review-a-saved-track-pair-in-the-browser-migrator).
+The browser checks it against the signed-in account and shows the capture date,
+source positions, destination positions, and unresolved coverage. Opening the
+file makes zero requests. Enter the track IDs in the repair form and build a
+fresh preview if you want to review a migration.
 
 The [October 2 performance/design note](UPDATED_PLAN.md) retains benchmark and
 quota corrections; its implementation sequence is superseded by the shared roadmap.

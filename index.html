@@ -84,6 +84,14 @@
                         Preview progress is saved locally when browser storage is available.
                     </p>
                     <p id="scanProgress" class="fine" aria-live="polite" hidden></p>
+                    <details>
+                        <summary>Review a saved catalog handoff</summary>
+                        <p class="fine">Open a private Personal Music Library export to see historical track placements and coverage. Build a fresh preview separately to review a migration.</p>
+                        <label for="catalogHandoff">Catalog handoff JSON</label>
+                        <input id="catalogHandoff" type="file" accept=".json,application/json" />
+                        <p id="catalogStatus" class="fine" role="status"></p>
+                        <div id="catalogReport" hidden></div>
+                    </details>
                 </div>
             </section>
             <section id="preview" class="card" hidden>

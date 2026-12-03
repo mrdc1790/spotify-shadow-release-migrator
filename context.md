@@ -2,9 +2,9 @@
 
 Current cross-repository sequencing and ownership are maintained in the
 [shared integration roadmap](https://github.com/mrdc1790/personal-music-library/blob/main/docs/CATALOG_MIGRATOR_ROADMAP.md). Follow it before the older proposals below:
-a manual repair trial precedes any versioned file bridge. The catalog owns
-discovery, history, and evidence. This browser is the preferred future interface
-for reviewed Spotify repairs.
+the versioned historical handoff is available. A measured repair trial can
+inform whether to reuse imported evidence in fresh previews. The catalog owns
+discovery, history, and evidence. This browser handles reviewed Spotify repairs.
 
 **November 5, 2026 priority.** Spotify folder shuffle worked in an initial
 owner-reported check on mobile and desktop. Use native playlist volumes for

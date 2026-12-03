@@ -15,6 +15,7 @@ import {
     trackUri,
 } from './spotify.js';
 import { createPreviewStore } from './preview-store.js';
+import { reviewCatalogHandoff } from './catalog-handoff.js';
 const scopes =
     'playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private user-library-read user-library-modify';
 
@@ -152,6 +153,46 @@ function savePreviewEvidence() {
     link.download = 'spotify-preview-diagnostics.json';
     link.click();
     globalThis.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function openCatalogHandoff() {
+    const input = $('#catalogHandoff');
+    const file = input.files[0];
+    const report = $('#catalogReport');
+    const label = $('#catalogStatus');
+    report.replaceChildren();
+    report.hidden = true;
+    label.textContent = '';
+    if (!file) return;
+    try {
+        if (!state.accountId) throw new Error('Verify your Spotify account before opening a catalog handoff.');
+        const documentText = await file.text();
+        if (input.files[0] !== file) return;
+        const review = reviewCatalogHandoff(
+            JSON.parse(documentText), state.accountId, state.legacyAccountId,
+        );
+        const headline = document.createElement('p');
+        headline.textContent = `Historical snapshot ${review.snapshot} · ${review.capturedAt ? new Date(review.capturedAt).toLocaleString() : 'capture time unknown'} · playlist discovery ${review.discovery}`;
+        const pair = document.createElement('p');
+        pair.textContent = `${review.sourceId} → ${review.destinationId}`;
+        const list = document.createElement('ul');
+        for (const source of review.observations) {
+            const row = document.createElement('li');
+            const positions = (values) => values.length
+                ? ` (positions ${values.join(', ')})` : '';
+            row.textContent = `${source.name} · ${source.coverage}${source.failureStatus ? ` (HTTP ${source.failureStatus})` : ''} · ${source.observedCount} observed · ${source.sourcePositions.length} source${positions(source.sourcePositions)} · ${source.destinationPositions.length} destination${positions(source.destinationPositions)}`;
+            if (source.unidentified) row.textContent += ` · ${source.unidentified} unidentified`;
+            if (source.conflicting) row.textContent += ` · ${source.conflicting} conflicting returned IDs`;
+            if (source.completedAt) row.textContent += ` · captured ${new Date(source.completedAt).toLocaleString()}`;
+            list.append(row);
+        }
+        report.append(headline, pair, list);
+        report.hidden = false;
+        label.textContent = 'Opened locally. Historical placement counts apply only to the rows captured.';
+    } catch (error) {
+        if (input.files[0] === file)
+            label.textContent = error instanceof SyntaxError ? 'Choose a valid JSON handoff file.' : error.message;
+    }
 }
 
 function showProgress(event) {
@@ -879,6 +920,7 @@ globalThis.addEventListener?.('storage', refreshPauseUI);
 $('#connect').addEventListener('click', login);
 $('#scan').addEventListener('click', scan);
 $('#savePreviewEvidence').addEventListener('click', savePreviewEvidence);
+$('#catalogHandoff').addEventListener('change', openCatalogHandoff);
 $('#stopScan').addEventListener('click', () => {
     stopRequested = true;
     refreshPauseUI();
@@ -894,6 +936,10 @@ $('#disconnect').addEventListener('click', async () => {
         erased = false;
     }
     sessionStorage.clear();
+    $('#catalogHandoff').value = '';
+    $('#catalogReport').replaceChildren();
+    $('#catalogReport').hidden = true;
+    $('#catalogStatus').textContent = '';
     previewEvidence = null;
     $('#savePreviewEvidence').hidden = true;
     localStorage.removeItem('refresh_token');

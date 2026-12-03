@@ -8,7 +8,8 @@ import { readFileSync } from 'fs';
 import { runInNewContext } from 'vm';
 import * as spotify from './spotify.js';
 import { createPreviewStore } from './preview-store.js';
-import { rejects } from 'assert/strict';
+import { reviewCatalogHandoff } from './catalog-handoff.js';
+import { rejects, throws } from 'assert/strict';
 import {
     buildAuthorizationUrl,
     buildAlbumReplacements,
@@ -486,6 +487,7 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
     const context = {
         spotify,
         createPreviewStore: overrides.createPreviewStore || createPreviewStore,
+        reviewCatalogHandoff,
         Date: Clock,
         setTimeout: (callback) => {
             timer = callback;
@@ -549,6 +551,7 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
     const source = readFileSync(new URL('./app.js', import.meta.url), 'utf8')
         .replace(/^import \{([\s\S]*?)\} from '.\/spotify.js';/, 'const {$1} = spotify;')
         .replace("import { createPreviewStore } from './preview-store.js';", '')
+        .replace("import { reviewCatalogHandoff } from './catalog-handoff.js';", '')
         .replace(/init\(\);\s*$/, '')
         .replace(
             'createSpotifyQueue({',
@@ -737,6 +740,53 @@ test('preview diagnostics retain aggregate evidence without playlist or account 
     if (/synthetic-account|synthetic-client|spotify:track|\/p1|\/p2|\?/.test(JSON.stringify(report)))
         throw new Error('Preview diagnostics exposed private request details.');
     equal(app.element('#execute').disabled, true);
+});
+
+test('catalog handoff validates provenance and ordered historical observations', () => {
+    const at = '2026-11-26T13:00:00Z';
+    const sourceId = 'a'.repeat(22), destinationId = 'b'.repeat(22);
+    const track = (position, id) => ({
+        position, original_id: null, returned_id: id, returned_uri: spotify.trackUri(id),
+        local: false, missing: false, identity_basis: 'returned_uri_only',
+    });
+    const source = (id, occurrences, extra = {}) => ({
+        id, name: 'Synthetic source', version: null, coverage: 'complete',
+        provider_total: occurrences.length, observed_count: occurrences.length,
+        completed_at: at, validated_at: null, failure: null, occurrences, ...extra,
+    });
+    const first = '1'.repeat(22), incomplete = '2'.repeat(22), negative = '3'.repeat(22);
+    const handoff = {
+        format: 'spotify-migrator-discovery-1', producer: 'personal-music-library', exported_at: at,
+        snapshot: { id: 1, checksum: 'e'.repeat(64), account: 'legacy', captured_at: at,
+            checkpoint_at: null, api_mode: 'development', market: null },
+        discovery: { coverage: 'complete', observed_playlists: 3, provider_total: 3, failure: null },
+        pair: { source_id: sourceId, destination_id: destinationId },
+        sources: [
+            source(first, [
+                track(0, sourceId), track(1, destinationId),
+                { ...track(2, destinationId), original_id: sourceId, identity_basis: 'original_id_evidence' },
+                { ...track(3, sourceId), returned_id: destinationId },
+            ]),
+            source(incomplete, [], { coverage: 'failed', provider_total: 2, failure: { http_status: 403 } }),
+            source(negative, []),
+            source('liked', [track(0, sourceId)], { coverage: 'capturing', provider_total: 3 }),
+        ],
+    };
+    const result = reviewCatalogHandoff(handoff, 'stable', 'legacy');
+    equal(result.observations.map((row) => row.sourcePositions), [[1, 3], [], [], [1]]);
+    equal(result.observations[0].destinationPositions, [2]);
+    equal(result.observations[0].conflicting, 1);
+    equal(result.observations[1].failureStatus, 403);
+    equal(result.observations.map((row) => row.coverage), ['complete', 'failed', 'complete', 'capturing']);
+    throws(() => reviewCatalogHandoff(handoff, 'wrong'), /different Spotify account/);
+    throws(() => reviewCatalogHandoff(handoff, null, 'legacy'), /Verify your Spotify account/);
+    throws(() => reviewCatalogHandoff({ ...handoff, format: 'unknown' }, 'legacy'), /Unsupported/);
+    const corrupt = structuredClone(handoff);
+    corrupt.sources[0].occurrences[2].position = 1;
+    throws(() => reviewCatalogHandoff(corrupt, 'legacy'), /position/);
+    corrupt.sources[0].occurrences[2].position = 2;
+    corrupt.sources[1].coverage = 'complete';
+    throws(() => reviewCatalogHandoff(corrupt, 'legacy'), /conflicting source coverage/);
 });
 
 test('unreadable playlist keeps migration unavailable', async () => {

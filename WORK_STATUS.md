@@ -1,5 +1,14 @@
 # Work status
 
+## December 3, 2026 — review saved catalog placements
+
+Open a v1 catalog handoff to review a captured track pair and its placement
+positions. Version, account, counts, source coverage, and positions are checked
+locally. Historical review performs zero Spotify calls, and execution still
+requires a separately built preview. See [catalog handoff](README.md#related-catalog-project).
+All 73 automated tests passed. In Chrome, the catalog's generated fixture
+showed two source positions and made zero additional requests.
+
 ## December 3, 2026 — downloadable preview diagnostics
 
 Download aggregate evidence from the last preview attempt, including when a
@@ -66,7 +75,7 @@ playlists. This pass updates documentation.
 For a concrete repair, start with an authorized read-only preview and retain
 sanitized request counts, coverage, recovery behavior, and any final error.
 Follow the [repair sequence](UPDATED_PLAN.md#next-delivery-sequence) before
-using a near-capacity target or planning the bridge.
+using a near-capacity target or reusing historical evidence in a current preview.
 
 ## October 27, 2026 — DJ goal alignment and publication
 

@@ -1,10 +1,7 @@
 # Migrator recovery and personal-library integration plan
 
-Status reviewed against both local working trees on **October 27, 2026**. This
-updates the implementation sequence from the earlier handoff; it does not announce
-a deployed release. The recovery implementation and planning work are now
-preserved in Git. This preservation pass changes no OAuth settings, personal
-database, or Spotify membership. See [work status](WORK_STATUS.md).
+Status reviewed against both upstream checkouts on **December 3, 2026**.
+See [work status](WORK_STATUS.md) for test evidence and current limitations.
 
 ## Priority update — November 5, 2026
 
@@ -16,8 +13,8 @@ The catalog's checkpoint export and capacity report are published. The
 browser checks capacity against fresh Spotify state during confirmation.
 [Catalog delivery status](https://github.com/mrdc1790/personal-music-library/blob/main/docs/CATALOG_MIGRATOR_ROADMAP.md#catalog-delivery-status).
 
-Keep this application focused on specific repairs. Revisit the bridge and
-mutation journal when a repair case warrants that work.
+Keep this application focused on specific repairs. Measure the historical
+handoff in a concrete repair before considering fresh-preview reuse.
 
 ## Goal and supplied track pair
 
@@ -44,7 +41,7 @@ error/version/progress evidence; do not assign its cause from fixture results.
 | Confirmed execution | Existing separate fresh-read path | No preview checkpoint is trusted for final preflight or readback; no durable browser mutation journal or journal-based rollback |
 | One-playlist repair | Selected scope implemented and piloted | Excludes Liked Songs and whole-library discovery. Confirmation performs fresh checks for the selected target |
 | Personal Music Library runtime | Existing Python/SQLite capture, import, history, and query foundations | October 22 recovery work and this docs refresh add no catalog schema/query feature and populate no personal database |
-| Catalog discovery export/import | Planned | No bridge CLI, browser importer, shared storage, credentials, or runtime dependency |
+| Catalog discovery export/import | Implemented for historical track pairs | Version 1 export and account-checked browser review. Fresh previews use the normal discovery path |
 | Recording resolver and rich metadata | Planned catalog work | Exact selected-ID discovery need not wait for canonical recording matching, enrichment, DJ features, or recommendations |
 | Account-backed acceptance | One authorized disposable-playlist repair verified | Wider account coverage and local-file replacement still require separate acceptance |
 
@@ -65,9 +62,8 @@ between edits. Obsidian is an optional view/editor for Markdown and private
 research notes, with no required runtime, sync, or credentials integration.
 
 The [shared integration roadmap](https://github.com/mrdc1790/personal-music-library/blob/main/docs/CATALOG_MIGRATOR_ROADMAP.md)
-owns the deferred repair phases. Start with a manual trial and measured
-benefit. If that supports a bridge, follow with a versioned proposal contract,
-read-only export/import, outcome history, and later validated evidence reuse.
+owns the repair phases. The versioned historical handoff is available. Outcome
+history and validated evidence reuse remain follow-up work.
 
 ## Next delivery sequence
 
@@ -84,19 +80,13 @@ read-only export/import, outcome history, and later validated evidence reuse.
    Subsequent external edits can still change capacity. Retain the verification
    evidence for any separately authorized near-capacity pilot.
    [Spotify save-limit FAQ](https://community.spotify.com/forum/en/kb/articles/792-is-there-a-save-limit-on-spotify).
-3. **Implement a versioned catalog discovery export if the manual trial
-   demonstrates value.** Follow the catalog's
-   [handoff requirements](https://github.com/mrdc1790/personal-music-library/blob/main/docs/INTEGRATION_DESIGN.md#catalog-to-migrator-discovery-handoff-planned).
-   Retain account, capture/snapshot dates, source IDs/versions, coverage and errors,
-   original/returned identity evidence, all ordered occurrences, and existing
-   destinations. Include negative and unreadable sources; export no credentials.
-   Missing fields remain unknown. This is future implementation, not an available
-   command or a finalized JSON schema.
-4. **Add explicit read-only browser import.** Validate schema/account/counts/
-   positions/coverage and display historical observations with their dates. Import
-   itself performs zero provider calls and cannot enable migration. Keep both
-   repositories independently runnable without cross-repo imports or a local
-   database service. Start with fresh browser discovery for current previews.
+3. **Export versioned historical discovery.** The
+   [catalog CLI](https://github.com/mrdc1790/personal-music-library/blob/main/docs/EXAMPLES.md#review-a-saved-track-pair-in-the-browser-migrator)
+   exports capture and account evidence, coverage, source versions, and ordered
+   occurrences for review against an exact track pair.
+4. **Open the export for read-only review.** The browser checks version, account,
+   counts, positions, and coverage. It shows historical observations. Fresh
+   Spotify discovery and confirmation remain separate user actions.
 5. **Plan outcome exchange separately.** Design durable mutation journaling and
    review how to return verified outcomes to the catalog before implementing it.
 6. **Validate later reuse of imported evidence.** Freshly enumerate all
