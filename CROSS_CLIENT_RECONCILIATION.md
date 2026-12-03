@@ -151,11 +151,9 @@ implemented with IndexedDB and visible session/memory fallback. It retains compa
 URI/progress evidence, not a full historical catalog, device inventory, or durable
 mutation journal. It does not resolve phone/desktop membership disagreement,
 recover hidden IDs, prove recording equivalence, or populate the Python catalog.
-The [current plan](UPDATED_PLAN.md) separates delivered recovery from the planned
-versioned discovery export/import. A future import must preserve coverage and
-provenance, show historical dates, and never enable execution without fresh
-discovery and existing migration checks. The catalog's database-first queries and
-resolver remain separate from this selected-ID browser workflow.
+The [current plan](UPDATED_PLAN.md) tracks the versioned discovery handoff.
+Imported evidence preserves coverage and dates as historical context. A
+confirmed repair requires fresh discovery and the existing migration checks.
 
 Reviewed on 2026-09-30 against the “Clarify Spotify Duplicates” chat and the Google Doc's current catalog identity/reconciliation specification. Most of that discussion is already preserved above. This section retains the remaining architectural distinction so the chat is not needed as project documentation.
 
@@ -167,6 +165,8 @@ The existing album mapper requires equal track counts and compatible disc/track 
 
 Spotify's [February 2026 Development Mode guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) lists `linked_from` as removed from Track responses. Treat exposed relinking as optional contextual evidence and hidden original IDs as unknown. Do not assume a returned playable ID proves the stored identity, or that missing relink metadata means a clean library.
 
-Keep both projects independent. This browser app is not wired to the Python migration engine and has no equivalent durable mutation journal or journal-based rollback. A future reviewed mapping interchange needs its own versioned format, identity/coverage validation, and execution-safety tests. No shared runtime, credentials, OAuth changes, or account writes are introduced by this plan.
+The browser and Python engines run independently. The browser keeps local
+attempt evidence and exports completed reports for catalog history. The
+Python engine's journal has its own resume and rollback rules.
 
 Earlier chat descriptions of this app as playlists-only are obsolete: selected Liked Songs migration is implemented. An add/verification failure retains sources but successful additions may remain; failure does not promise unchanged account state. Current README and reconciliation guidance supersede old chat snippets. The linked Doc's current specification already reflects these corrections and needs no duplicate rewrite for this review.

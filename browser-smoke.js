@@ -13,6 +13,7 @@ const assets = new Map([
     ['/spotify.js', 'spotify.js'],
     ['/preview-store.js', 'preview-store.js'],
     ['/catalog-handoff.js', 'catalog-handoff.js'],
+    ['/repair-journal.js', 'repair-journal.js'],
     ['/styles.css', 'styles.css'],
 ]);
 

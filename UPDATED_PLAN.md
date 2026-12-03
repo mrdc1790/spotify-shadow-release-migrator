@@ -38,8 +38,9 @@ error/version/progress evidence; do not assign its cause from fixture results.
 | Durable preview recovery | Published on `main` in `preview-store.js`, `spotify.js`, and `app.js` | IndexedDB transaction completion is awaited; session/memory fallback is visible; tab-close recovery depends on retained site data |
 | Resume and progress | Published on `main` | Saved draft, fresh version validation, Stop scan, checked/remaining/reused/resumed/changed/page/unresolved counts |
 | Account and mapping safety | Published on `main` | Account checked before cache access, immutable identity preferred, legacy checkpoints promoted, edited mappings invalidate approval |
-| Confirmed execution | Existing separate fresh-read path | No preview checkpoint is trusted for final preflight or readback; no durable browser mutation journal or journal-based rollback |
+| Confirmed execution | Separate fresh-read path | Final preflight and readback use current Spotify state |
 | Browser repair outcomes | Download and catalog archive implemented | Records attempted writes, available version evidence, and final checks after a confirmed attempt |
+| Browser progress journal | Implemented for local evidence | Recovers observations after reload with account-scoped browser storage; automated reconciliation, replay and rollback remain pending |
 | One-playlist repair | Selected scope implemented and piloted | Excludes Liked Songs and whole-library discovery. Confirmation performs fresh checks for the selected target |
 | Personal Music Library runtime | Existing Python/SQLite capture, import, history, and query foundations | October 22 recovery work and this docs refresh add no catalog schema/query feature and populate no personal database |
 | Catalog discovery export/import | Implemented for historical track pairs | Version 1 export and account-checked browser review. Fresh previews use the normal discovery path |
@@ -89,8 +90,9 @@ history and validated evidence reuse remain follow-up work.
    counts, positions, and coverage. It shows historical observations. Fresh
    Spotify discovery and confirmation remain separate user actions.
 5. **Archive a finished browser repair outcome.** Download the private result
-   and add it to catalog history. Durable mid-run journaling and safe
-   reconciliation after a browser crash are separate follow-ups.
+   and add it to catalog history. Use **Saved repair attempts** to recover
+   local evidence of an unfinished run. Review current state before considering
+   a new repair. Automated reconciliation remains a separate follow-up.
 6. **Validate later reuse of imported evidence.** Freshly enumerate all
    playlists, check versions across positive and negative historical results, read
    changed/new/unresolved sources, and freshly check selected Liked Songs and

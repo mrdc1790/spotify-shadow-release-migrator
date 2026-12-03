@@ -728,8 +728,8 @@ Once that works reliably, expand detection so the program can discover candidate
 
 The separate catalog already has durable capture, historical snapshot import,
 and offline queries. Its first milestone is saved coverage and capacity
-reporting. Run selected-ID previews for specific repairs as needed, and revisit
-the planned handoff after a manual trial. Unavailable-track recovery, reviewed
+reporting. Review historical track pairs through the handoff and build a fresh
+selected-ID preview for a concrete repair. Unavailable-track recovery, reviewed
 recording relationships, and enrichment remain separate catalog extensions.
 See [the repair sequence](UPDATED_PLAN.md#next-delivery-sequence).
 

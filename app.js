@@ -16,6 +16,7 @@ import {
 } from './spotify.js';
 import { createPreviewStore } from './preview-store.js';
 import { reviewCatalogHandoff } from './catalog-handoff.js';
+import { clearRepairs, readRepairs, saveRepair } from './repair-journal.js';
 const scopes =
     'playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private user-library-read user-library-modify';
 
@@ -48,6 +49,7 @@ let previewInspector;
 let previewScope;
 let previewEvidence;
 let repairReceipt;
+let savedRepairs = [];
 
 function refreshPauseUI() {
     const wait = queueSpotifyRequest.cooldownState();
@@ -160,6 +162,51 @@ function downloadJSON(documentData, filename) {
     globalThis.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function persistRepair() {
+    const status = $('#repairStorageStatus');
+    try {
+        saveRepair(localStorage, localStorage.getItem('spotify_client_id'), repairReceipt);
+        status.hidden = true;
+    } catch {
+        status.textContent = 'Latest repair evidence could not be saved in this browser. Download the outcome when the attempt ends.';
+        status.hidden = false;
+    }
+}
+
+function showSavedRepair() {
+    const receipt = savedRepairs.find((item) => item.id === $('#savedRepair').value);
+    const label = $('#savedRepairStatus');
+    if (!receipt) {
+        label.textContent = '';
+        return;
+    }
+    const verified = receipt.playlists.filter((item) => item?.final_verified === true).length;
+    label.textContent = `${receipt.writes.length} recorded write attempts · ${verified} of ${receipt.playlists.length} playlists verified after removal.`;
+    if (!receipt.finished_at)
+        label.textContent += ' No final result was saved. A write without a response has an unknown result. Verify current Spotify state before retrying.';
+}
+
+function refreshRepairHistory() {
+    const select = $('#savedRepair');
+    const selected = select.value;
+    try {
+        savedRepairs = state.accountId
+            ? readRepairs(localStorage, localStorage.getItem('spotify_client_id'), state.accountId) : [];
+    } catch {
+        savedRepairs = [];
+    }
+    select.replaceChildren();
+    for (const receipt of savedRepairs) {
+        const option = document.createElement('option');
+        option.value = receipt.id;
+        option.textContent = `${new Date(receipt.started_at).toLocaleString()} · ${receipt.finished_at ? receipt.phase : 'unfinished'}`;
+        select.append(option);
+    }
+    if (savedRepairs.some((receipt) => receipt.id === selected)) select.value = selected;
+    $('#repairHistory').hidden = savedRepairs.length === 0;
+    showSavedRepair();
+}
+
 async function openCatalogHandoff() {
     const input = $('#catalogHandoff');
     const file = input.files[0];
@@ -224,6 +271,7 @@ async function ensureAccount(restoreDraft = false) {
         $('#accountLabel').textContent = 'Connected as';
         $('#account').textContent = name;
         $('#account').hidden = false;
+        refreshRepairHistory();
     }
     if (restoreDraft) {
         const draft = await loadCheckpoint('draft');
@@ -391,6 +439,7 @@ async function api(path, options = {}, recoveryProbe = false) {
                         attempt = { target: writeTarget, method: options.method,
                             at: new Date().toISOString(), http_status: null };
                         repairReceipt.writes.push(attempt);
+                        persistRepair();
                     }
                 }
             }
@@ -405,7 +454,10 @@ async function api(path, options = {}, recoveryProbe = false) {
                     ...options.headers,
                 },
             });
-            if (attempt) attempt.http_status = result.status;
+            if (attempt) {
+                attempt.http_status = result.status;
+                persistRepair();
+            }
             if (result.status === 429) pauseAfterRequest = true;
             const count = result.headers.get('X-Spotify-Upstream-Requests');
             const reported = readOnly && count !== null && /^\d+$/.test(count)
@@ -800,7 +852,7 @@ async function execute() {
         account: state.accountId,
         legacy_account: state.legacyAccountId,
         started_at: new Date().toISOString(),
-        phase: 'stopped',
+        phase: 'running',
         mappings: state.replacements.map((item) => ({
             source_uri: item.sourceUri, destination_uri: item.destinationUri,
         })),
@@ -813,6 +865,7 @@ async function execute() {
         writes: [],
     };
     $('#saveRepairReceipt').hidden = true;
+    persistRepair();
     refreshPauseUI();
     $('#execute').disabled = true;
     $('#scan').disabled = true;
@@ -833,20 +886,24 @@ async function execute() {
                         state.libraryTarget, state.replacements, api, inspectLibrary,
                     );
                     if (!playlistOnly) repairReceipt.liked_songs = library.phase;
+                    persistRepair();
                     if (!['prepared', 'not-affected'].includes(library.phase))
                         throw new Error(library.error || 'Liked Songs could not be verified.');
+                },
+                (results) => {
+                    repairReceipt.playlists = results.map((row) => ({
+                        id: row.id,
+                        preflight_version: row.preflightVersion,
+                        replacement_version: row.replacementVersion,
+                        final_version: row.finalVersion,
+                        replacement_verified: row.verified,
+                        final_verified: row.removed,
+                    }));
+                    persistRepair();
                 },
             ),
             list = $('#playlistList');
         repairReceipt.phase = outcome.phase;
-        repairReceipt.playlists = outcome.results.map((row) => ({
-            id: row.id,
-            preflight_version: row.preflightVersion,
-            replacement_version: row.replacementVersion,
-            final_version: row.finalVersion,
-            replacement_verified: row.verified,
-            final_verified: row.removed,
-        }));
         list.replaceChildren();
         for (const r of outcome.results) {
             const li = document.createElement('li');
@@ -903,8 +960,10 @@ async function execute() {
         message(`Migration stopped: ${error.message}`, 'error');
     } finally {
         repairReceipt.finished_at = new Date().toISOString();
+        persistRepair();
         executing = false;
         $('#saveRepairReceipt').hidden = false;
+        refreshRepairHistory();
         refreshPauseUI();
     }
 }
@@ -968,13 +1027,23 @@ for (const selector of ['#source', '#destination', '#playlistScope'])
 for (const kind of ['track', 'album'])
     $(`input[name=kind][value="${kind}"]`).addEventListener('change', invalidatePreview);
 
-globalThis.addEventListener?.('storage', refreshPauseUI);
+globalThis.addEventListener?.('storage', (event) => {
+    refreshPauseUI();
+    if (!event.key || event.key.startsWith('spotify_repair:')) refreshRepairHistory();
+});
 $('#connect').addEventListener('click', login);
 $('#scan').addEventListener('click', scan);
 $('#savePreviewEvidence').addEventListener('click', savePreviewEvidence);
 $('#saveRepairReceipt').addEventListener('click', () => {
     if (repairReceipt?.finished_at && !executing)
         downloadJSON(repairReceipt, 'spotify-migration-outcome.json');
+});
+$('#savedRepair').addEventListener('change', showSavedRepair);
+$('#downloadSavedRepair').addEventListener('click', () => {
+    const receipt = savedRepairs.find((item) => item.id === $('#savedRepair').value);
+    if (!receipt) return;
+    if (receipt.finished_at) downloadJSON(receipt, 'spotify-migration-outcome.json');
+    else downloadJSON({ ...receipt, format: 'spotify-migrator-progress-1' }, 'spotify-migration-progress.json');
 });
 $('#catalogHandoff').addEventListener('change', openCatalogHandoff);
 $('#stopScan').addEventListener('click', () => {
@@ -991,6 +1060,11 @@ $('#disconnect').addEventListener('click', async () => {
     } catch {
         erased = false;
     }
+    try {
+        clearRepairs(localStorage, localStorage.getItem('spotify_client_id'));
+    } catch {
+        erased = false;
+    }
     sessionStorage.clear();
     $('#catalogHandoff').value = '';
     $('#catalogReport').replaceChildren();
@@ -1000,6 +1074,9 @@ $('#disconnect').addEventListener('click', async () => {
     $('#savePreviewEvidence').hidden = true;
     repairReceipt = null;
     $('#saveRepairReceipt').hidden = true;
+    savedRepairs = [];
+    $('#repairHistory').hidden = true;
+    $('#repairStorageStatus').hidden = true;
     localStorage.removeItem('refresh_token');
     if (erased) location.reload();
     else {
@@ -1010,7 +1087,7 @@ $('#disconnect').addEventListener('click', async () => {
         $('#preview').hidden = true;
         $('#setup').hidden = false;
         $('#swapper').hidden = true;
-        message('Disconnected, but saved preview data could not be erased. Clear this site’s browser data to remove it.', 'error');
+        message('Disconnected, but some local preview or repair data could not be erased. Clear this site’s browser data to remove it.', 'error');
     }
 });
 init();

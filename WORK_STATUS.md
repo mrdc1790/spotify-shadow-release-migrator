@@ -1,5 +1,14 @@
 # Work status
 
+## December 3, 2026 — repair evidence survives a reload
+
+The browser saves account-scoped repair evidence before sending writes, then
+updates it as responses and fresh playlist verification arrive. **Saved repair
+attempts** reopens finished outcomes and unfinished progress. A pending action
+remains uncertain. Reopening evidence grants no execution approval.
+All 76 automated tests passed. Chrome reloaded during a synthetic pending
+write, downloaded the unfinished record, and kept confirmation disabled.
+
 ## December 3, 2026 — final verification and repair outcomes
 
 Album previews skip unchanged IDs and reject ambiguous source/destination

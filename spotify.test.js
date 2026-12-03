@@ -10,6 +10,7 @@ import * as spotify from './spotify.js';
 import { createPreviewStore } from './preview-store.js';
 import { webcrypto } from 'node:crypto';
 import { reviewCatalogHandoff } from './catalog-handoff.js';
+import { clearRepairs, readRepairs, saveRepair } from './repair-journal.js';
 import { rejects, throws } from 'assert/strict';
 import {
     buildAuthorizationUrl,
@@ -487,7 +488,7 @@ test('network failures are never retried, and do not poison the queue', async ()
 function appFixture(playlistStatus = 200, membership = [true, false], savedUntil = 0, overrides = {}) {
     let clock = Date.now();
     let timer;
-    const storage = new Map([
+    const storage = overrides.storage || new Map([
         ['spotify_cooldown:synthetic-client', JSON.stringify(savedUntil)],
         ['spotify_client_id', 'synthetic-client'],
         ['spotify_scope_version', 'library-v1'],
@@ -524,6 +525,9 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
         spotify,
         createPreviewStore: overrides.createPreviewStore || createPreviewStore,
         reviewCatalogHandoff,
+        clearRepairs,
+        readRepairs,
+        saveRepair,
         Date: Clock,
         setTimeout: (callback) => {
             timer = callback;
@@ -538,8 +542,11 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
         URLSearchParams,
         location: { origin: 'http://localhost' },
         localStorage: {
+            get length() { return storage.size; },
+            key: (index) => [...storage.keys()][index] ?? null,
             getItem: (key) => storage.get(key) || null,
             setItem: (key, value) => storage.set(key, value),
+            removeItem: (key) => storage.delete(key),
         },
         sessionStorage: { getItem: () => String(Date.now() + 3600000) },
         document: { querySelector: element, createElement: () => element('new') },
@@ -589,6 +596,7 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
         .replace(/^import \{([\s\S]*?)\} from '.\/spotify.js';/, 'const {$1} = spotify;')
         .replace("import { createPreviewStore } from './preview-store.js';", '')
         .replace("import { reviewCatalogHandoff } from './catalog-handoff.js';", '')
+        .replace("import { clearRepairs, readRepairs, saveRepair } from './repair-journal.js';", '')
         .replace(/init\(\);\s*$/, '')
         .replace(
             'createSpotifyQueue({',
@@ -606,6 +614,8 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
             timer?.();
         },
         element,
+        storage,
+        localStorage: context.localStorage,
         async diagnostics() {
             element('#savePreviewEvidence').onclick();
             return JSON.parse(await diagnosticBlob.text());
@@ -640,9 +650,16 @@ test('preview and execution stay within the selected playlist', async () => {
         app.calls.push([url, method]);
         let data;
         if (method === 'POST') {
+            const [saved] = readRepairs(app.localStorage, 'synthetic-client', 'synthetic-account');
+            equal(saved.phase, 'running');
+            equal(saved.writes.map((write) => write.http_status), [null]);
+            equal(saved.playlists[0].preflight_version, 'v1');
             rows.push(...JSON.parse(options.body).uris);
             version++;
         } else if (method === 'DELETE') {
+            const [saved] = readRepairs(app.localStorage, 'synthetic-client', 'synthetic-account');
+            equal(saved.writes.map((write) => write.http_status), [201, null]);
+            equal(saved.playlists[0].replacement_verified, true);
             const { items, snapshot_id } = JSON.parse(options.body);
             equal(items, [{ uri: spotify.trackUri(source) }]);
             equal(snapshot_id, 'v2');
@@ -685,8 +702,27 @@ test('preview and execution stay within the selected playlist', async () => {
     });
     equal(outcome.writes.map(({ method, target, http_status }) =>
         [method, target, http_status]), [['POST', playlist, 201], ['DELETE', playlist, 200]]);
+    const reopened = appFixture(200, [true, false], 0, {storage: app.storage});
+    await reopened.init();
+    equal(reopened.element('#repairHistory').hidden, false);
+    equal(readRepairs(reopened.localStorage, 'synthetic-client', 'synthetic-account')[0], outcome);
+    equal(reopened.calls.map(([, method]) => method), ['GET']);
     equal(spotifyReadTarget(`/v1${path}?fields=name`).searchParams.get('fields'), 'name');
     await rejects(async () => spotifyReadTarget(`/v1${path}/items?fields=name`), /Unsupported fields/);
+});
+
+test('repair journal scopes unfinished attempts to account and app and erases only that app', () => {
+    const app = appFixture();
+    const receipt = { format: 'spotify-migrator-outcome-1', id: 'example',
+        account: 'account-one', started_at: '2026-12-03T18:00:00Z', phase: 'running',
+        writes: [{ target: 'zz'.repeat(11), method: 'POST', http_status: null }], playlists: [] };
+    saveRepair(app.localStorage, 'app-one', receipt);
+    saveRepair(app.localStorage, 'other-app', { ...receipt, id: 'other' });
+    equal(readRepairs(app.localStorage, 'app-one', 'account-one'), [receipt]);
+    equal(readRepairs(app.localStorage, 'app-one', 'account-two'), []);
+    clearRepairs(app.localStorage, 'app-one');
+    equal(readRepairs(app.localStorage, 'app-one', 'account-one'), []);
+    equal(readRepairs(app.localStorage, 'other-app', 'account-one').length, 1);
 });
 
 test('an invalid playlist scope cannot fall back to a whole-library preview', async () => {

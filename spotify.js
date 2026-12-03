@@ -440,7 +440,8 @@ function sameCounts(expected, actual) {
 }
 const playlistCapacity = 10_000;
 
-export async function runSafeMigration(targets, replacements, api, inspectPlaylist, beforeWrites) {
+export async function runSafeMigration(targets, replacements, api, inspectPlaylist, beforeWrites,
+    onVerification = () => {}) {
     const bySource = new Map(replacements.map((r) => [r.sourceUri, r.destinationUri]));
     const additions = targets.map((target) =>
         target.sourceUris.flatMap((uri) => Array(target.sourceCounts?.[uri] || 1).fill(bySource.get(uri))),
@@ -498,6 +499,8 @@ export async function runSafeMigration(targets, replacements, api, inspectPlayli
             inspections[i] = inspection;
         } catch (error) {
             results[i].error = error.message;
+        } finally {
+            onVerification(results);
         }
     }
     if (results.some((result) => result.error)) return { phase: 'preflight-failed', results };
@@ -534,6 +537,8 @@ export async function runSafeMigration(targets, replacements, api, inspectPlayli
             result.verified = true;
         } catch (error) {
             result.error = error.message;
+        } finally {
+            onVerification(results);
         }
     }
     if (results.some((result) => !result.verified))
@@ -561,6 +566,8 @@ export async function runSafeMigration(targets, replacements, api, inspectPlayli
             result.removed = true;
         } catch (error) {
             result.error = error.message;
+        } finally {
+            onVerification(results);
         }
     }
     return {

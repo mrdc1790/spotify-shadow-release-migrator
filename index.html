@@ -128,6 +128,14 @@
             </p>
             <p id="status" class="status" aria-live="polite">Ready.</p>
             <button id="saveRepairReceipt" class="quiet" hidden>Download private repair outcome</button>
+            <p id="repairStorageStatus" class="fine" role="status" hidden></p>
+            <details id="repairHistory" hidden>
+                <summary>Saved repair attempts</summary>
+                <label for="savedRepair">Repair attempt</label>
+                <select id="savedRepair"></select>
+                <p id="savedRepairStatus" class="fine" role="status"></p>
+                <button id="downloadSavedRepair" class="quiet">Download selected attempt</button>
+            </details>
             <details class="fine">
                 <summary>Optional: record a retry deadline from Spotify</summary>
                 <p>

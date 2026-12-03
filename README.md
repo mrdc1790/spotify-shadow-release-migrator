@@ -17,8 +17,8 @@ specific track or release repair that needs a reviewed replacement.
 ## Implementation and plan status
 
 The app supports persistent preview recovery, one-playlist repair, fresh
-capacity checks, downloadable preview diagnostics, and offline review of a
-saved catalog handoff. The [delivery plan](UPDATED_PLAN.md) and
+capacity checks, downloadable preview diagnostics, saved repair attempts, and
+offline review of a catalog handoff. The [delivery plan](UPDATED_PLAN.md) and
 [work status](WORK_STATUS.md) track the remaining account-backed pilots and
 integration work.
 
@@ -47,8 +47,16 @@ write attempts and response status, and the completed readback checks. A null
 HTTP status means the browser received no response for that attempt. Keep this
 file private. The catalog can
 [archive it as history](https://github.com/mrdc1790/personal-music-library/blob/main/docs/EXAMPLES.md#archive-a-browser-repair-outcome).
-Download it before closing the tab. After an unexpected closure, inspect
-Spotify and build a new preview before considering another repair.
+After reopening, expand **Saved repair attempts** once your Spotify account is
+verified. This browser profile keeps account- and app-scoped evidence before
+each write and as responses and fresh playlist checks arrive. An unfinished
+attempt can be downloaded as a private progress file. Inspect the current
+playlist and build a fresh preview before considering another repair. Saved
+attempts never restore confirmation or replay a write.
+
+Browser storage can be cleared or become unavailable. Save a copy in the
+catalog if you need longer retention. **Disconnect** clears local repair
+history for the configured Spotify app.
 
 ## Cross-client disagreement and current scope
 
@@ -313,7 +321,9 @@ pilot. This migrator changes reviewed Spotify references only; a migration does
 not transfer audio, cues, grids, or rekordbox preparation. Obsidian can optionally
 edit the existing Markdown docs; neither app requires a vault or plugin.
 
-The projects share these rules: preserve duplicate occurrences; classify unreadable playlists as unknown coverage; treat phone/desktop disagreement as evidence rather than a deletion signal; and keep preview read-only. They do not share code, runtime storage, OAuth credentials, or a Git upstream. A migration journal belongs with the catalog evidence, but neither app automatically reads or writes the other repository.
+Both projects preserve duplicate occurrences, record unreadable playlists as
+unknown coverage, and keep preview read-only. They exchange explicitly selected
+files and run with independent storage and OAuth sessions.
 
 ## Test
 
