@@ -67,7 +67,8 @@ research notes, with no required runtime, sync, or credentials integration.
 
 The [shared integration roadmap](https://github.com/mrdc1790/personal-music-library/blob/main/docs/CATALOG_MIGRATOR_ROADMAP.md)
 owns the repair phases. The versioned historical handoff is available. Outcome
-history and validated evidence reuse remain follow-up work.
+history is available. Reusing imported evidence in a fresh preview remains
+follow-up work.
 
 ## Next delivery sequence
 

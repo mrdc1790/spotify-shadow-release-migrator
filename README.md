@@ -85,6 +85,28 @@ Existing users must reconnect once so Spotify can grant the newly required
 `user-library-read` and `user-library-modify` scopes. The app invalidates its
 older scope set automatically.
 
+
+## How to tell which kind of duplicate you have
+
+| What you see | Example | What to compare |
+| --- | --- | --- |
+| Two share links point to the same track ID | The same Spotify track URL with a different `si` query value | Read the ID in `/track/<ID>`. These links refer to one catalog object. |
+| The same track is in one playlist twice | One Spotify URI at two positions | Review occurrences. A repair preserves both placements. |
+| A single and album have different IDs | Tape B's “When I Saw You Again” single and the track on *Ghosts in the Static* | Compare the two release IDs, exact artist, recording ISRC when available, duration, and version. |
+| Two copies of an entire release have separate IDs | Flatbush Zombies' *now, more than ever* exists under album IDs `0yb0TeDNLhAoNplQ31GWXR` and `5JtdyxeYQnYizizSev6tro` | Compare both complete tracklists. The identical album title can conceal different IDs for each track. |
+| Spotify returns a replacement for a requested track | A market-specific response with `linked_from` | Keep the requested, original, and returned identities. A playable replacement can coexist with an older saved occurrence. |
+| A different performance, edit, or master shares a title | Live, radio edit, remix, remaster, or clean version | Review the actual version before approving any replacement. |
+
+For the Flatbush Zombies example, the two copies have six tracks in the same
+title order. Track 1 (“herb”) has IDs `43uYudjennDT17Q0bL60Hm` and
+`4DzjSVaq4w1jzTVoET8f3v`. Track 4 (“dirty elevator music”) has IDs
+`04z06240Vjb63T2eow1TX8` and `3B7JmFqMmpRB6oCV2HAJun`. Start from the
+exact old track ID, resolve its original album where available, then enumerate
+that album and the proposed destination. Compare track order and metadata
+before confirming. If the old album fails to load, search the saved catalog
+and prior exports for its identity and leave unknown mappings for review.
+[Spotify track relinking reference](https://developer.spotify.com/documentation/web-api/concepts/track-relinking).
+
 ## Setup (one time)
 
 ### 1. Create a Spotify developer app
