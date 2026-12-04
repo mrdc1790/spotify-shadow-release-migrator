@@ -69,12 +69,17 @@ If phone and desktop disagree about Saved In or Liked Songs, preserve that as
 conflicting evidence rather than treating it as a removal. See
 [cross-client reconciliation](CROSS_CLIENT_RECONCILIATION.md).
 
-Migration includes Liked Songs using Spotify's current `/me/library` endpoints.
+Whole-library migration includes Liked Songs using Spotify's `/me/library` endpoints.
 It freshly checks saved membership, saves and verifies every needed replacement,
 and removes old likes only after playlist migration succeeds. Playlist migration
 likewise re-fetches every target before mutation and verifies replacements before
-source removal. Any changed or unverifiable collection stops in the safe
-direction with its old membership intact.
+source removal. Failed preflight blocks writes. Failed addition verification
+blocks source removal. Once removal begins, a failed response or final
+readback can leave a partial or uncertain result. Check that target's current
+membership before attempting another repair.
+
+For an older audit or preview, see the
+[audit change guide](https://github.com/mrdc1790/personal-music-library/blob/main/docs/AUDIT_CHANGE_GUIDE.md#which-findings-carry-forward).
 
 Existing users must reconnect once so Spotify can grant the newly required
 `user-library-read` and `user-library-modify` scopes. The app invalidates its

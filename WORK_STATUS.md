@@ -1,5 +1,8 @@
 # Work status
 
+The [audit change guide](https://github.com/mrdc1790/personal-music-library/blob/main/docs/AUDIT_CHANGE_GUIDE.md)
+connects the recent commits to older membership, availability, and repair findings.
+
 ## December 3, 2026 — repair evidence survives a reload
 
 The browser saves account-scoped repair evidence before sending writes, then

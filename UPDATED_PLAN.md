@@ -2,6 +2,8 @@
 
 Status reviewed against both upstream checkouts on **December 3, 2026**.
 See [work status](WORK_STATUS.md) for test evidence and current limitations.
+See the [audit change guide](https://github.com/mrdc1790/personal-music-library/blob/main/docs/AUDIT_CHANGE_GUIDE.md)
+for the published changes and their effect on saved evidence.
 
 ## Priority update — November 5, 2026
 
