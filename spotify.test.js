@@ -604,7 +604,7 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
         );
     runInNewContext(
         source +
-            '\nstate.token = "test"; globalThis.controller = { scan, execute, api, init, refreshPauseUI };',
+            '\nstate.token = "test"; globalThis.controller = { scan, execute, api, init, refreshPauseUI, useCatalogPlacement };',
         context,
     );
     return {
@@ -826,6 +826,25 @@ test('preview diagnostics retain aggregate evidence without playlist or account 
     if (/synthetic-account|synthetic-client|spotify:track|\/p1|\/p2|\?/.test(JSON.stringify(report)))
         throw new Error('Preview diagnostics exposed private request details.');
     equal(app.element('#execute').disabled, true);
+});
+
+test('a historical placement fills one playlist without making requests or restoring approval', async () => {
+    const app = appFixture();
+    app.element('#source').value = 'a'.repeat(22);
+    app.element('#destination').value = 'b'.repeat(22);
+    await app.scan();
+    const before = app.calls.length;
+    const pair = { sourceId: 'c'.repeat(22), destinationId: 'd'.repeat(22) };
+    const playlist = { id: '1'.repeat(22), sourcePositions: [1, 3] };
+    throws(() => app.useCatalogPlacement(pair, playlist, 'wrong'), /connected Spotify account/);
+    throws(() => app.useCatalogPlacement(pair, { ...playlist, id: 'liked' }, 'synthetic-account'), /Choose a playlist/);
+    app.useCatalogPlacement(pair, playlist, 'synthetic-account');
+    equal(app.element('#source').value, 'spotify:track:' + pair.sourceId);
+    equal(app.element('#destination').value, 'spotify:track:' + pair.destinationId);
+    equal(app.element('#playlistScope').value, playlist.id);
+    equal(app.element('#execute').disabled, true);
+    equal(app.element('#preview').hidden, true);
+    equal(app.calls.length, before);
 });
 
 test('catalog handoff validates provenance and ordered historical observations', () => {

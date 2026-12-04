@@ -4,6 +4,13 @@ The [audit change guide](https://github.com/mrdc1790/personal-music-library/blob
 connects the recent commits to older membership, availability, and repair findings.
 
 
+## December 4, 2026 — open a saved placement as a one-playlist draft
+
+The historical handoff can populate a track pair and playlist scope after the
+user selects a matching playlist. This clears any prior approval and keeps
+current preview and execution as separate steps. A Liked Songs observation
+does not offer a one-playlist fill action.
+
 ## December 3, 2026 — review selected historical playlists
 
 The catalog can export specific playlists for a repair using its repeatable

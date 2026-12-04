@@ -207,6 +207,23 @@ function refreshRepairHistory() {
     showSavedRepair();
 }
 
+function useCatalogPlacement(review, source, reviewedAccount) {
+    if (scanning || executing || checkingAvailability)
+        throw new Error('Wait for the current operation to finish.');
+    if (!state.accountId || state.accountId !== reviewedAccount)
+        throw new Error('Open the handoff again for the connected Spotify account.');
+    if (source.id === 'liked' || !source.sourcePositions.length)
+        throw new Error('Choose a playlist with observed source placements.');
+    document.querySelector('input[name=kind][value="track"]').checked = true;
+    $('#source').value = trackUri(review.sourceId);
+    $('#destination').value = trackUri(review.destinationId);
+    $('#playlistScope').value = source.id;
+    invalidatePreview();
+    resumeAvailable = false;
+    refreshPauseUI();
+    message('Filled Track mode for one playlist. Build preview to check current Spotify state.', 'success');
+}
+
 async function openCatalogHandoff() {
     const input = $('#catalogHandoff');
     const file = input.files[0];
@@ -218,8 +235,9 @@ async function openCatalogHandoff() {
     if (!file) return;
     try {
         if (!state.accountId) throw new Error('Verify your Spotify account before opening a catalog handoff.');
+        const reviewedAccount = state.accountId;
         const documentText = await file.text();
-        if (input.files[0] !== file) return;
+        if (input.files[0] !== file || state.accountId !== reviewedAccount) return;
         const review = reviewCatalogHandoff(
             JSON.parse(documentText), state.accountId, state.legacyAccountId,
         );
@@ -236,6 +254,22 @@ async function openCatalogHandoff() {
             if (source.unidentified) row.textContent += ` · ${source.unidentified} unidentified`;
             if (source.conflicting) row.textContent += ` · ${source.conflicting} conflicting returned IDs`;
             if (source.completedAt) row.textContent += ` · captured ${new Date(source.completedAt).toLocaleString()}`;
+            if (source.id !== 'liked' && source.sourcePositions.length) {
+                const use = document.createElement('button');
+                use.type = 'button';
+                use.className = 'secondary catalog-use';
+                use.textContent = 'Use this playlist';
+                use.setAttribute('aria-label', 'Use ' + source.name + ' for preview');
+                use.addEventListener('click', () => {
+                    try {
+                        useCatalogPlacement(review, source, reviewedAccount);
+                        label.textContent = 'Selected ' + source.name + ' and filled the saved track pair.';
+                    } catch (error) {
+                        label.textContent = error.message;
+                    }
+                });
+                row.append(' ', use);
+            }
             list.append(row);
         }
         report.append(headline, pair, list);

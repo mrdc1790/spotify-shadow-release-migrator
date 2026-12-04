@@ -14,6 +14,11 @@ to shuffle across playlist volumes for ongoing curation. Use this tool for a
 specific track or release repair that needs a reviewed replacement.
 [Spotify folder playback guide](https://community.spotify.com/forum/en/discussion/7411628/playlist-folders-are-now-available-on-mobile-here-s-how-to-organize-your-playlists).
 
+For a saved catalog handoff, choose **Use this playlist** beside a
+historical source placement. This fills the exact track pair and playlist
+scope in Track mode. **Build preview** checks current Spotify state, and
+**Confirm migration** remains the account-write step.
+
 ## Implementation and plan status
 
 The app supports persistent preview recovery, one-playlist repair, fresh
