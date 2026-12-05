@@ -10,6 +10,7 @@ let interrupted = false;
 let writes = 0;
 const assets = new Map([
     ['/app.js', 'app.js'],
+    ['/album-import.js', 'album-import.js'],
     ['/spotify.js', 'spotify.js'],
     ['/preview-store.js', 'preview-store.js'],
     ['/catalog-handoff.js', 'catalog-handoff.js'],
@@ -62,6 +63,15 @@ const server = http.createServer(async (request, response) => {
                 return json(response, { name: 'When I Saw You Again (synthetic metadata)', artists: [{ name: 'Tape B' }] });
             if (url.pathname === '/spotify-read/v1/me/library/contains')
                 return json(response, [true, false]);
+            if (url.pathname === '/spotify-read/v1/search')
+                return json(response, { albums: { items: [{
+                    id: source, name: 'Fixture EP', album_type: 'single', artists: [{ name: 'Fixture Artist' }],
+                }], next: null } });
+            if (url.pathname === `/spotify-read/v1/albums/${source}/tracks`)
+                return json(response, { items: [{
+                    uri: `spotify:track:${source}`, name: 'Fixture Track',
+                    artists: [{ name: 'Fixture Artist' }], disc_number: 1, track_number: 1,
+                }], next: null });
             if (url.pathname === '/spotify-read/v1/me/playlists')
                 return json(response, {
                     items: playlistIds.map((id, index) => ({ id, name: `Synthetic playlist ${index + 1}` })),

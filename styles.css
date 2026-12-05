@@ -76,6 +76,18 @@ label small,
 .status {
     color: var(--muted);
 }
+#albumList {
+    resize: vertical;
+    width: 100%;
+}
+#albumFile {
+    display: block;
+    max-width: 100%;
+}
+#albumImportReport {
+    overflow-wrap: anywhere;
+}
+textarea,
 input[type='text'],
 input:not([type]) {
     width: 100%;

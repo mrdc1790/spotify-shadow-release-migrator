@@ -17,6 +17,13 @@ import {
 import { createPreviewStore } from './preview-store.js';
 import { reviewCatalogHandoff } from './catalog-handoff.js';
 import { clearRepairs, readRepairs, saveRepair } from './repair-journal.js';
+import {
+    applyAlbumImport,
+    importPlaylistName,
+    parseImportPlaylist,
+    previewAlbumImport,
+} from './album-import.js';
+
 const scopes =
     'playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private user-library-read user-library-modify';
 
@@ -36,6 +43,8 @@ const state = {
 
 let previewReady = false;
 let scanning = false;
+let importingAlbums = false;
+let albumPreview;
 let executing = false;
 let pauseTimer;
 let readAttempts = 0;
@@ -61,13 +70,19 @@ function refreshPauseUI() {
         : wait.paused
           ? `Paused until ${new Date(wait.retryAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}; ${activity}. ${Math.ceil((wait.retryAt - Date.now()) / 1000)} seconds remaining. This is a saved deadline, not a new Spotify rejection.`
           : '';
-    $('#scan').disabled = wait.paused || scanning || executing || checkingAvailability;
+    const spotifyBusy = scanning || executing || checkingAvailability || importingAlbums;
+    $('#scan').disabled = wait.paused || spotifyBusy;
+    $('#previewAlbums').disabled = wait.paused || spotifyBusy;
+    $('#applyAlbums').disabled = wait.paused || spotifyBusy || !albumPreview?.additions.length;
+    for (const selector of ['#albumList', '#albumTarget', '#albumFile']) {
+        $(selector).disabled = importingAlbums;
+    }
     $('#scan').textContent = wait.paused
         ? 'Paused'
         : resumeAvailable ? 'Resume preview' : 'Build preview';
     $('#stopScan').hidden = !scanning;
     $('#stopScan').disabled = stopRequested;
-    $('#disconnect').disabled = scanning || executing || checkingAvailability;
+    $('#disconnect').disabled = spotifyBusy;
     for (const selector of [
         '#source',
         '#destination',
@@ -80,7 +95,7 @@ function refreshPauseUI() {
     if (wait.paused) $('#execute').disabled = true;
     $('#checkAvailability').hidden = !wait.unknown;
     $('#checkAvailability').disabled =
-        !state.token || checkingAvailability || scanning || executing || wait.probeAt > Date.now();
+        !state.token || spotifyBusy || wait.probeAt > Date.now();
     $('#checkAvailability').textContent = checkingAvailability
         ? 'Checking…'
         : wait.probeAt > Date.now()
@@ -449,7 +464,7 @@ async function api(path, options = {}, recoveryProbe = false) {
     );
     const operation = `${options.method || 'GET'} ${evidencePath}`;
     // Keep diagnostic labels within the same narrow family as the read relay.
-    const evidenceOperation = /^\/v1\/(?:me(?:\/playlists|\/library\/contains)?|users\/\{id\}\/playlists|tracks\/\{id\}|albums\/\{id\}(?:\/tracks)?|playlists\/\{id\}(?:\/items)?)$/.test(evidencePath)
+    const evidenceOperation = evidencePath === '/v1/search' ? evidencePath : /^\/v1\/(?:me(?:\/playlists|\/library\/contains)?|users\/\{id\}\/playlists|tracks\/\{id\}|albums\/\{id\}(?:\/tracks)?|playlists\/\{id\}(?:\/items)?)$/.test(evidencePath)
         ? evidencePath : 'other';
     const sendRequest = recoveryProbe ? queueSpotifyRequest.probeUnknown : queueSpotifyRequest;
     const response = await sendRequest(
@@ -629,7 +644,7 @@ function parsePlaylistScope(value) {
 }
 
 async function scan() {
-    if (scanning || executing || checkingAvailability) return;
+    if (scanning || executing || checkingAvailability || importingAlbums) return;
     if (queueSpotifyRequest.cooldownState().paused) {
         refreshPauseUI();
         return;
@@ -784,7 +799,7 @@ async function scan() {
     }
 }
 async function checkAvailability() {
-    if (checkingAvailability || scanning || executing || !state.token) return;
+    if (checkingAvailability || scanning || executing || importingAlbums || !state.token) return;
     if (!queueSpotifyRequest.cooldownState().unknown) return;
     checkingAvailability = true;
     previewReady = false;
@@ -875,7 +890,7 @@ function render(replacements, selectedPlaylist) {
     );
 }
 async function execute() {
-    if (!previewReady || scanning) return;
+    if (!previewReady || scanning || importingAlbums) return;
     if (!state.targets.length && !state.libraryTarget?.affected) return;
     previewReady = false;
     executing = true;
@@ -1001,6 +1016,116 @@ async function execute() {
         refreshPauseUI();
     }
 }
+function clearAlbumPreview() {
+    albumPreview = undefined;
+    $('#albumImportReport').replaceChildren();
+    $('#albumImportTrackList').replaceChildren();
+    $('#albumImportTracks').hidden = true;
+    $('#albumImportDestination').hidden = true;
+    $('#albumImportStatus').textContent = '';
+    refreshPauseUI();
+}
+
+function albumDestination(id) {
+    const link = $('#albumImportLink');
+    link.href = `https://open.spotify.com/playlist/${id}`;
+    $('#albumImportDestination').hidden = false;
+}
+
+function renderAlbumPreview(preview) {
+    const report = $('#albumImportReport');
+    for (const release of preview.releases) {
+        const row = document.createElement('li');
+        row.textContent = `${release.artist} — ${release.album}: `;
+        if (!release.matches.length) row.append('unmatched');
+        else if (release.matches.length === 1) row.append(`${release.tracks.length} tracks`);
+        else {
+            row.append('ambiguous. Review these Spotify releases: ');
+            for (const [index, match] of release.matches.entries()) {
+                if (index) row.append(' · ');
+                const link = document.createElement('a');
+                link.href = `https://open.spotify.com/album/${match.id}`;
+                link.textContent = `${match.name} (${match.release_date || 'date unavailable'}, ${match.total_tracks ?? '?'} tracks)`;
+                row.append(link);
+            }
+        }
+        report.append(row);
+    }
+    for (const track of preview.additions) {
+        const row = document.createElement('li');
+        row.textContent = `${track.artists?.map((artist) => artist.name).join(', ') || 'Unknown artist'} — ${track.name}`;
+        $('#albumImportTrackList').append(row);
+    }
+    if (preview.target) albumDestination(preview.target);
+    $('#albumImportTracks').hidden = !preview.additions.length;
+    const unmatched = preview.releases.filter((release) => !release.matches.length).length;
+    const ambiguous = preview.releases.filter((release) => release.matches.length > 1).length;
+    const duplicates = preview.total - preview.unavailable - preview.unique;
+    $('#albumImportStatus').textContent =
+        `Dry run: ${preview.total} release tracks, ${preview.additions.length} to add, ` +
+        `${duplicates} duplicates, ${preview.unique - preview.additions.length} already in playlist, ` +
+        `${preview.unavailable} unavailable, ${unmatched} unmatched releases, ${ambiguous} ambiguous releases.`;
+    $('#applyAlbums').textContent = preview.target
+        ? 'Confirm append' : `Create “${importPlaylistName}”`;
+}
+
+async function runAlbumImport(action) {
+    if (!state.token || scanning || executing || checkingAvailability || importingAlbums ||
+        queueSpotifyRequest.cooldownState().paused) return;
+    importingAlbums = true;
+    refreshPauseUI();
+    try {
+        await action();
+    } catch (error) {
+        $('#albumImportStatus').textContent = error.message;
+    } finally {
+        importingAlbums = false;
+        refreshPauseUI();
+    }
+}
+
+$('#albumList').addEventListener('input', clearAlbumPreview);
+$('#albumTarget').addEventListener('input', clearAlbumPreview);
+
+$('#albumFile').addEventListener('change', async () => {
+    const file = $('#albumFile').files[0];
+    if (!file) return;
+    await runAlbumImport(async () => {
+        clearAlbumPreview();
+        $('#albumList').value = await file.text();
+        $('#albumFile').value = '';
+        $('#albumImportStatus').textContent = 'Text loaded. Build a preview to check matches.';
+    });
+});
+
+$('#previewAlbums').addEventListener('click', () => runAlbumImport(async () => {
+    clearAlbumPreview();
+    $('#albumImportStatus').textContent = 'Searching Spotify and checking release tracks…';
+    const target = parseImportPlaylist($('#albumTarget').value);
+    albumPreview = await previewAlbumImport($('#albumList').value, target, api);
+    renderAlbumPreview(albumPreview);
+}));
+
+$('#applyAlbums').addEventListener('click', () => runAlbumImport(async () => {
+    const preview = albumPreview;
+    if (!preview?.additions.length) return;
+    albumPreview = undefined;
+    $('#albumImportStatus').textContent = 'Adding tracks and verifying the Spotify playlist…';
+    try {
+        const count = await applyAlbumImport(preview, api, (id) => {
+            $('#albumTarget').value = id;
+            albumDestination(id);
+        });
+        $('#albumImportStatus').textContent = `Added and verified ${count} tracks in order.`;
+    } catch (error) {
+        const destination = $('#albumTarget').value.trim();
+        const retry = destination
+            ? 'Build a fresh preview for this playlist to resume.'
+            : 'Check Spotify for the playlist before retrying.';
+        throw new Error(`${error.message} ${retry}`);
+    }
+}));
+
 async function init() {
     $('#redirectUri').textContent = redirectUri;
     $('#execute').disabled = true;
@@ -1026,6 +1151,7 @@ async function init() {
     }
     $('#setup').hidden = Boolean(state.token);
     $('#swapper').hidden = !state.token;
+    $('#albumImporter').hidden = !state.token;
     refreshPauseUI();
     if (state.token && !queueSpotifyRequest.cooldownState().paused) {
         try {
@@ -1087,7 +1213,7 @@ $('#stopScan').addEventListener('click', () => {
 });
 $('#execute').addEventListener('click', execute);
 $('#disconnect').addEventListener('click', async () => {
-    if (scanning || executing || checkingAvailability) return;
+    if (scanning || executing || checkingAvailability || importingAlbums) return;
     let erased = true;
     try {
         await previewStore.clear(`spotify_preview:${localStorage.getItem('spotify_client_id')}:`);
@@ -1121,6 +1247,7 @@ $('#disconnect').addEventListener('click', async () => {
         $('#preview').hidden = true;
         $('#setup').hidden = false;
         $('#swapper').hidden = true;
+        $('#albumImporter').hidden = true;
         message('Disconnected, but some local preview or repair data could not be erased. Clear this site’s browser data to remove it.', 'error');
     }
 });

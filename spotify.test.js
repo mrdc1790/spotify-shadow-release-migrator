@@ -22,6 +22,7 @@ import {
     retryAfterMilliseconds,
     runSafeMigration,
 } from './spotify.js';
+import { applyAlbumImport, parseAlbumList, parseImportPlaylist, previewAlbumImport } from './album-import.js';
 const tests = [],
     test = (n, f) => tests.push([n, f]),
     equal = (a, b) => {
@@ -523,6 +524,10 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
     const calls = [];
     const context = {
         spotify,
+        applyAlbumImport,
+        parseImportPlaylist,
+        previewAlbumImport,
+        importPlaylistName: "2026 — Unexplored Albums",
         createPreviewStore: overrides.createPreviewStore || createPreviewStore,
         reviewCatalogHandoff,
         clearRepairs,
@@ -597,6 +602,7 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
         .replace("import { createPreviewStore } from './preview-store.js';", '')
         .replace("import { reviewCatalogHandoff } from './catalog-handoff.js';", '')
         .replace("import { clearRepairs, readRepairs, saveRepair } from './repair-journal.js';", '')
+        .replace(/import \{[\s\S]*?\} from '.\/album-import.js';/, '')
         .replace(/init\(\);\s*$/, '')
         .replace(
             'createSpotifyQueue({',
@@ -1962,6 +1968,117 @@ test('cached and returned pagination cannot read a different playlist or foreign
 });
 
 let failures = 0;
+
+test('album list parsing ignores headings and follow annotations, and preserves Unicode names', () => {
+    const input = '\uFEFF# December — Albums\nNew Releases\nFollow artist — Link\n' +
+        '• Bjo\u0308rk [Following] — Vespertine\uFFFD\r\n2. Artist - Name — An EP (Follow artist)\n' +
+        'Zero liked tracks, artist followed — 1\nArtist A & Artist B — Collaboration\u2060\uFFFD · You follow Artist B';
+    equal(parseAlbumList(input), [
+        { artist: 'Bjo\u0308rk', album: 'Vespertine' },
+        { artist: 'Artist - Name', album: 'An EP' },
+        { artist: 'Artist A & Artist B', album: 'Collaboration' },
+    ]);
+    const id = 'p'.repeat(22);
+    equal(parseImportPlaylist(`https://open.spotify.com/playlist/${id}?si=xyz`), id);
+    throws(() => parseImportPlaylist(`https://open.spotify.com/album/${id}`), /playlist link/);
+});
+
+test('the Spotify relay allows only album search in the search endpoint', async () => {
+    equal(spotifyReadTarget('/v1/search?q=artist%3AA&type=album&offset=10').pathname, '/v1/search');
+    for (const query of ['q=album&type=track', 'q=album&type=album&type=track', 'type=album', 'q=A&type=album&uris=x'])
+        await rejects(async () => spotifyReadTarget(`/v1/search?${query}`), /Unsupported/);
+    await rejects(async () => spotifyReadTarget('/v1/me?q=secret'), /Unsupported/);
+});
+
+test('album import verifies search results, paginates, batches, and resumes without duplicate writes', async () => {
+    const playlistId = 'p'.repeat(22);
+    const release = (key, name, artist = 'Artist') => ({
+        id: key.repeat(22), name, artists: [{ name: artist }], album_type: 'single',
+    });
+    const track = (number) => ({
+        uri: `spotify:track:${String(number).padStart(22, '0')}`,
+        name: `Track ${number}`, track_number: number, disc_number: 1,
+    });
+    const original = track(0);
+    const items = Array.from({ length: 101 }, (_, n) => track(n + 1));
+    const unavailable = { ...track(102), is_playable: false };
+    const writes = [];
+    const rows = [];
+    let version = 0;
+    let failSecondBatch = true;
+    let savedId;
+    const request = async (url, options) => {
+        const target = new URL(url.replace(/^\/(?!v1\/)/, '/v1/'), spotify.API_BASE);
+        if (options?.method === 'POST') {
+            const body = JSON.parse(options.body);
+            writes.push({ path: target.pathname, body });
+            if (target.pathname === '/v1/me/playlists') return { id: playlistId };
+            equal(target.pathname, `/v1/playlists/${playlistId}/items`);
+            if (failSecondBatch && body.uris.length < 100) throw new Error('Synthetic failed batch');
+            rows.push(...body.uris.map((uri) => ({ item: { uri } })));
+            version++;
+            return { snapshot_id: String(version) };
+        }
+        const query = target.searchParams.get('q') || '';
+        const offset = target.searchParams.has('offset');
+        const page = (items, next = null) => ({ items, next });
+        if (query.includes('"First"')) {
+            if (!offset) return { albums: page([release('z', 'First', 'Wrong Artist')],
+                `${target.href}&offset=10`) };
+            return { albums: page([release('a', 'First'), release('y', 'First Deluxe')]) };
+        }
+        if (query.includes('"Second"')) {
+            const correct = { ...release('b', 'Second'), artists: [{ name: 'Artist' }, { name: 'Guest' }] };
+            return { albums: page(query.includes('artist:"Artist"')
+                ? [release('x', 'Second'), correct]
+                : []) };
+        }
+        if (query.includes('"Various Editions"'))
+            return { albums: page([release('c', 'Various Editions'), release('d', 'Various Editions')]) };
+        if (query) return { albums: page([]) };
+        if (target.pathname.includes(release('a', 'First').id))
+            return offset ? page([original, ...items.slice(49)]) :
+                page(items.slice(0, 49), `${target.href}&offset=49`);
+        if (target.pathname.includes(release('b', 'Second').id)) return page([
+            { ...track(103), linked_from: items[50] }, unavailable,
+        ]);
+        if (target.pathname === `/v1/playlists/${playlistId}/items`) {
+            const start = Number(target.searchParams.get('offset') ?? 0);
+            return {
+                items: rows.slice(start, start + 50), total: rows.length,
+                next: start + 50 < rows.length
+                    ? `${spotify.API_BASE}/playlists/${playlistId}/items?limit=50&offset=${start + 50}`
+                    : null,
+            };
+        }
+        if (target.pathname === `/v1/playlists/${playlistId}`) return { snapshot_id: String(version) };
+        throw new Error(`Unexpected request ${url}`);
+    };
+
+    const input = 'Artist — First\nArtist — Various Editions\nArtist & Guest — Second\nArtist — Missing';
+    const preview = await previewAlbumImport(input, null, request);
+    equal(writes.length, 0);
+    equal(preview.releases.map((row) => row.matches.length), [1, 2, 1, 0]);
+    equal(preview.total, 104);
+    equal(preview.unavailable, 1);
+    equal(preview.additions.map(({ uri }) => uri), [original, ...items].map(({ uri }) => uri));
+    await rejects(() => applyAlbumImport(preview, request, (id) => { savedId = id; }), /failed batch/);
+    equal(savedId, playlistId);
+    equal(writes[0].body, { name: '2026 — Unexplored Albums', public: false });
+    equal(writes.slice(1).map(({ body }) => body.uris.length), [100, 2]);
+
+    const resumed = await previewAlbumImport(input, savedId, request);
+    equal(resumed.additions.length, 2);
+    version++;
+    await rejects(() => applyAlbumImport(resumed, request), /destination changed/);
+    equal(writes.length, 3);
+    failSecondBatch = false;
+    const fresh = await previewAlbumImport(input, savedId, request);
+    equal(await applyAlbumImport(fresh, request), 2);
+    equal((await previewAlbumImport(input, savedId, request)).additions.length, 0);
+    equal(rows.map(({ item }) => item.uri), preview.additions.map(({ uri }) => uri));
+});
+
 for (const [n, f] of tests) {
     try {
         await f();

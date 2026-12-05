@@ -94,6 +94,32 @@
                     </details>
                 </div>
             </section>
+            <section id="albumImporter" class="card" hidden>
+                <span class="step" aria-hidden="true"></span>
+                <div>
+                    <h2>Import albums into a playlist</h2>
+                    <label for="albumList">Album list, one Artist — Album per line</label>
+                    <textarea id="albumList" rows="7"></textarea>
+                    <label for="albumFile">Or load a UTF-8 text file</label>
+                    <input id="albumFile" type="file" accept=".txt,text/plain" />
+                    <label for="albumTarget">Existing Spotify playlist link or ID</label>
+                    <input id="albumTarget" aria-describedby="albumTargetHint" />
+                    <p id="albumTargetHint" class="fine">
+                        Leave blank to create the private playlist <strong>2026 — Unexplored Albums</strong>.
+                    </p>
+                    <div class="row">
+                        <button id="previewAlbums">Preview album import</button>
+                        <button id="applyAlbums" disabled>Confirm import</button>
+                    </div>
+                    <p id="albumImportStatus" class="status" role="status"></p>
+                    <p id="albumImportDestination" hidden><a id="albumImportLink">Open playlist in Spotify</a></p>
+                    <ol id="albumImportReport"></ol>
+                    <details id="albumImportTracks" hidden>
+                        <summary>Tracks to add in order</summary>
+                        <ol id="albumImportTrackList"></ol>
+                    </details>
+                </div>
+            </section>
             <section id="preview" class="card" hidden>
                 <span class="step">03</span>
                 <div>

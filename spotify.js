@@ -299,7 +299,12 @@ export function createPlaylistCheckpoints({
             ) {
                 throw new Error('Incomplete or changing playlist pagination; preview unavailable.');
             }
-            cached.rows.push(...page.items.map((row) => ({ item: { uri: itemUri(row) } })));
+            cached.rows.push(...page.items.map((row) => {
+                const item = { uri: itemUri(row) };
+                const originalUri = (row?.item ?? row?.track)?.linked_from?.uri;
+                if (typeof originalUri === 'string') item.linked_from = { uri: originalUri };
+                return { item };
+            }));
             cached.total = page.total;
             cached.seen.push(cached.next);
             cached.next = page.next;
@@ -438,7 +443,7 @@ function counts(rows) {
 function sameCounts(expected, actual) {
     return Object.entries(expected).every(([uri, count]) => (actual[uri] || 0) === count);
 }
-const playlistCapacity = 10_000;
+export const playlistCapacity = 10_000;
 
 export async function runSafeMigration(targets, replacements, api, inspectPlaylist, beforeWrites,
     onVerification = () => {}) {

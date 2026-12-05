@@ -5,22 +5,29 @@ const allowedPath =
 
 export function spotifyReadTarget(rawPath) {
     const url = new URL(rawPath, 'https://api.spotify.com');
+    const albumSearch = url.pathname === '/v1/search';
     const userPlaylistPage = /^\/v1\/users\/[^/]+\/playlists$/.test(url.pathname);
     if (
         url.origin !== 'https://api.spotify.com' ||
         url.username ||
         url.password ||
         url.hash ||
-        (!allowedPath.test(url.pathname) && !userPlaylistPage)
+        (!allowedPath.test(url.pathname) && !userPlaylistPage && !albumSearch)
     ) {
         throw new Error('Unsupported Spotify read endpoint.');
     }
     // Spotify returns this alias in current-user pagination. Keep reads scoped
     // to the authenticated user instead of allowing arbitrary user lookup.
     if (userPlaylistPage) url.pathname = '/v1/me/playlists';
+    if (albumSearch &&
+        (url.searchParams.get('type') !== 'album' || !url.searchParams.get('q')?.trim() ||
+            [...url.searchParams.keys()].some((key) => !['type', 'q', 'limit', 'offset', 'market'].includes(key)))) {
+        throw new Error('Unsupported Spotify album search.');
+    }
     for (const [key, value] of url.searchParams) {
         if (
-            !['limit', 'offset', 'market', 'fields', 'uris', 'additional_types'].includes(key) ||
+            (!['limit', 'offset', 'market', 'fields', 'uris', 'additional_types'].includes(key) &&
+                !(albumSearch && ['type', 'q'].includes(key))) ||
             url.searchParams.getAll(key).length !== 1
         ) {
             const name = [

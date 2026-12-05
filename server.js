@@ -10,6 +10,7 @@ const files = new Map([
     ['/', 'index.html'],
     ['/index.html', 'index.html'],
     ['/app.js', 'app.js'],
+    ['/album-import.js', 'album-import.js'],
     ['/spotify.js', 'spotify.js'],
     ['/preview-store.js', 'preview-store.js'],
     ['/catalog-handoff.js', 'catalog-handoff.js'],

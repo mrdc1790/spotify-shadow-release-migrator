@@ -19,6 +19,57 @@ historical source placement. This fills the exact track pair and playlist
 scope in Track mode. **Build preview** checks current Spotify state, and
 **Confirm migration** remains the account-write step.
 
+## Import albums into a playlist
+
+Use the importer to turn a list of releases into one private Spotify playlist.
+It shares the [Migrator's Spotify sign-in](#2-start-the-tool). Start the app
+with `npm start` and open the printed address in the same browser profile.
+For a different port, register the exact redirect URI shown on the setup
+screen before reconnecting.
+
+1. Under **Import albums into a playlist**, paste one `Artist — Album` per
+   line or select a UTF-8 text file. Ordinary headings, Markdown headings,
+   malformed Unicode replacement characters, and common follow annotations
+   are ignored. For example:
+
+   ```text
+   # Releases to explore
+   Miles Davis — Kind of Blue
+   Daft Punk — Discovery · You follow Daft Punk
+   ```
+
+2. Leave the destination blank to create **2026 — Unexplored Albums**.
+   To append, enter the link, URI, or ID of a playlist you can edit and
+   inspect through Spotify.
+3. Select **Preview album import**. Review the matched, unmatched, and
+   ambiguous releases, the totals, and **Tracks to add in order**. The
+   preview makes read requests only. Matching checks the album title and
+   Spotify artist credits. Spotify can classify an EP as a single. If
+   several editions match, the report links to each and skips the entry.
+   For an unmatched title or artist credit, check Spotify's spelling and
+   build a new preview.
+4. Select **Create “2026 — Unexplored Albums”** or **Confirm append**. The
+   app follows the input's release order and each release's disc and track
+   order, writes up to 100 items per request, and reads the playlist back to
+   verify the appended tracks. Use **Open playlist in Spotify** to open the
+   result. If the playlist is absent from **Your Library**, open it from
+   that link and add the playlist to Your Library from Spotify.
+
+The preview counts unavailable tracks separately and skips them. Identical
+Spotify track IDs and Spotify-provided relinking identities are deduplicated.
+Separate IDs for the same recording can still appear. Existing tracks stay in
+their current positions, and new tracks append after them. The importer
+only creates a private playlist or appends to the chosen destination.
+It leaves Liked Songs, album saves, and artist follows alone.
+
+If Spotify interrupts an import, completed batches can remain in the
+playlist. Keep the destination link or ID and build a fresh preview with
+the same list to skip tracks already present. For a destination that changes
+after preview, build a fresh preview before confirming again. If playlist
+creation fails without returning an ID, check Spotify for the playlist
+before starting another new import.
+
+
 ## Implementation and plan status
 
 The app supports persistent preview recovery, one-playlist repair, fresh
@@ -358,6 +409,16 @@ unknown coverage, and keep preview read-only. They exchange explicitly selected
 files and run with independent storage and OAuth sessions.
 
 ## Test
+
+### Walk through an album import preview
+
+1. Run `npm run test:browser` and open the localhost address it prints.
+2. Paste `Fixture Artist — Fixture EP` into **Import albums into a playlist**
+   or load a text file containing that line. Select **Preview album import**.
+   Expect one release track and one track to add, **Fixture Track**.
+3. Edit the input or destination and confirm the create button disables
+   until a fresh preview. Open `/smoke-status` on the fixture origin to
+   verify zero writes. The fixture blocks account writes.
 
 ### Walk through a selected-playlist preview
 
