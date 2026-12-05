@@ -70,3 +70,8 @@ priority current. Mark Done after verification and link the evidence. Keep
 detailed plans in repository docs and private data out of tracking. If access
 is unavailable, continue and report the pending update. Summarize tracking
 in the final reply.
+
+## Layout and checks
+
+- `app.js` handles the browser workflow, `spotify.js` handles Spotify operations, and `server.js` serves the localhost app and relay.
+- CI uses Node.js 22. Run `npm test` from the root. For UI recovery, run `npm run test:browser` and follow the synthetic fixture steps in the README.
