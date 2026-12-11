@@ -1,5 +1,7 @@
 # Spotify Playlist Migrator
 
+> **Spotify integration status:** Live previews and migrations are paused while Spotify's current developer terms and the use of temporary recovery data are reviewed. The synthetic tests and browser demo use fictional data and do not require a Spotify account. [Spotify Developer Terms](https://developer.spotify.com/personal/documentation/terms)
+
 When a re-release gives the same album new Spotify track IDs, repairing every playlist by hand can leave old versions scattered across the library. This JavaScript app previews a track or album swap across editable playlists and Liked Songs, then applies the reviewed plan after confirmation.
 
 - **Recoverable preview** — IndexedDB stores account-scoped progress so a scan can resume after a rate limit or browser restart.
