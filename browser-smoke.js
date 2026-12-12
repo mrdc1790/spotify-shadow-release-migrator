@@ -9,6 +9,9 @@ const reads = [];
 let interrupted = false;
 let writes = 0;
 const assets = new Map([
+    ['/artist.html', 'artist.html'],
+    ['/artist-review.js', 'artist-review.js'],
+    ['/artist-page.js', 'artist-page.js'],
     ['/app.js', 'app.js'],
     ['/album-import.js', 'album-import.js'],
     ['/spotify.js', 'spotify.js'],
@@ -109,6 +112,7 @@ const server = http.createServer(async (request, response) => {
             content = await readFile(new URL(assets.get(url.pathname), import.meta.url), 'utf8');
             if (url.pathname === '/app.js') content = `import './smoke-setup.js';\n${content}`;
             if (url.pathname === '/styles.css') type = 'text/css';
+            if (url.pathname === '/artist.html') type = 'text/html';
         } else return json(response, {}, 404);
         response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
         response.end(content);

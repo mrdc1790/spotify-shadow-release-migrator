@@ -21,6 +21,49 @@ historical source placement. This fills the exact track pair and playlist
 scope in Track mode. **Build preview** checks current Spotify state, and
 **Confirm migration** remains the account-write step.
 
+## Review Jon Connor offline
+
+Run `npm run test:browser` and open **Review an artist offline** at the
+printed localhost address, or append `artist.html` to that address.
+The page loads independently of sign-in and blocks network connections
+from its scripts. **Try the Jon Connor demo** uses fictional recordings.
+Expand **Demo One** to see a like and two playlist positions under one ID.
+The other ID already occurs once in that playlist. A repair that preserves
+multiplicity would leave three copies of the replacement there.
+
+1. Choose an existing Personal Music Library `snapshot.json`. The reviewer
+   reads the entire file into browser memory. Use a computer with enough
+   free memory for the uncompressed audit. SQLite files and single-pair
+   catalog handoffs have different formats.
+2. Enter the exact credit **Jon Connor**. Matching ignores case and extra
+   spaces and includes featured appearances. Run a separate review for
+   **John Connor** if needed. Similar spellings can identify different people.
+3. Leave the second file empty to find related IDs in this audit. A pair
+   may appear in both directions. To check a proposed re-release missing
+   from the library, choose a saved JSON array of Spotify track objects
+   instead. Each needs `id`, `name` and `artists` with names. Include artist
+   IDs, `external_ids.isrc`, `duration_ms`, `explicit`, `is_playable` and
+   `album` when available. An album's simplified tracklist can omit evidence.
+4. Select **Review files** and filter the findings. Compare versions and
+   release IDs. **Download private JSON report** saves the filtered artist's
+   full findings, including playlist IDs and zero-based positions. The page
+   displays one-based positions. Keep the file private and outside Git.
+
+The reviewer groups by original ID when Spotify supplied one, otherwise
+by returned ID. In a relink, the title and other metadata describe the
+returned recording. A relink alone cannot establish which version is saved
+today. The artist page showing no saves also cannot establish that a track
+was removed.
+
+An identical normalized title, shared ISRC or relinked returned ID can
+surface a comparison. **Recording candidate** requires one comparison with
+matching title, credits, artist IDs, ISRC and explicit flag, durations within
+three seconds, and a playable comparison track in the supplied evidence.
+Check conflicting, missing and ambiguous evidence separately. No candidate
+means the available inputs did not identify a match. Unreadable playlists,
+partial audits and unidentified rows leave gaps. The page never chooses
+a canonical version or authorizes a migration. Live work remains paused.
+
 ## Import albums into a playlist
 
 Use the importer to turn a list of releases into one private Spotify playlist.

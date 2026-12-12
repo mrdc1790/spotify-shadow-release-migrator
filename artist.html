@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+        />
+        <title>Offline artist review</title>
+        <link rel="stylesheet" href="/styles.css" />
+    </head>
+    <body>
+        <main>
+            <header>
+                <p class="eyebrow">OFFLINE • READ ONLY</p>
+                <h1>Find hidden releases.</h1>
+                <p class="lede">
+                    Compare Liked Songs and playlist placements with a replacement tracklist. Files
+                    stay in this tab. No sign-in or account changes.
+                </p>
+                <button id="demo">Try the Jon Connor demo</button>
+                <p class="fine">The demo uses fictional songs and placements.</p>
+            </header>
+            <section class="card">
+                <span class="step">01</span>
+                <div class="artist-panel">
+                    <h2>Review a saved audit</h2>
+                    <label for="artist">Exact artist credit, including featured artists</label>
+                    <input id="artist" value="Jon Connor" />
+                    <label for="audit">Personal Music Library snapshot.json</label>
+                    <input type="file" id="audit" accept=".json" />
+                    <label for="catalog"
+                        >Replacement tracks
+                        <small>Optional JSON array of Spotify track objects</small></label
+                    >
+                    <input type="file" id="catalog" accept=".json" />
+                    <p><button id="review">Review files</button></p>
+                    <p class="fine">
+                        Use existing local files only. Without a tracklist, the review compares
+                        recordings already present in the audit.
+                    </p>
+                </div>
+            </section>
+            <p id="notice" role="status"></p>
+            <section id="report" hidden>
+                <h2 id="heading"></h2>
+                <p id="coverage"></p>
+                <p id="totals"></p>
+                <p class="fine">
+                    A returned ID can hide an older save. Missing observations never prove absence.
+                    Verify every version manually. Positions below start at 1.
+                </p>
+                <button id="download" class="quiet">Download private JSON report</button>
+                <label for="filter">Show findings</label>
+                <select id="filter"></select>
+                <div id="results"></div>
+            </section>
+        </main>
+        <script type="module" src="/artist-page.js"></script>
+    </body>
+</html>

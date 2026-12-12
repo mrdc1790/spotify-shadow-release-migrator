@@ -13,3 +13,6 @@ node_modules/
 
 # Local Codex and code indexes
 /.dekko/
+
+/private-artist-review*.json
+/snapshot.json

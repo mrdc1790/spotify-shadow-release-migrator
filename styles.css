@@ -203,3 +203,19 @@ code {
         flex-direction: column;
     }
 }
+.artist-panel {
+    min-width: 0;
+}
+.artist-panel input, #report {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+#report summary {
+    cursor: pointer;
+    font-weight: 700;
+}
+#filter {
+    padding: 8px;
+    font: inherit;
+    max-width: 100%;
+}

@@ -1,3 +1,4 @@
+import { jonConnorDemo, reviewArtist } from './artist-review.js';
 import { spawn } from 'child_process';
 import { once } from 'events';
 import http from 'http';
@@ -2077,6 +2078,160 @@ test('album import verifies search results, paginates, batches, and resumes with
     equal(await applyAlbumImport(fresh, request), 2);
     equal((await previewAlbumImport(input, savedId, request)).additions.length, 0);
     equal(rows.map(({ item }) => item.uri), preview.additions.map(({ uri }) => uri));
+});
+
+test('Jon Connor review separates relinks, duplicates, missing and conflicting releases', () => {
+    const { snapshot, tracks, artist } = jonConnorDemo();
+    const report = reviewArtist(snapshot, tracks, artist);
+    equal(
+        report.rows.map((row) => row.status),
+        [
+            'Recording candidate',
+            'Relinked or unresolved ID',
+            'Conflicting evidence',
+            'Multiple candidates',
+            'No candidate',
+            'Same ID observed',
+        ],
+    );
+    equal(
+        report.rows[0].placements.map(({ source, position }) => [source, position]),
+        [
+            ['liked', 0],
+            ['demo', 0],
+            ['demo', 2],
+        ],
+    );
+    equal(report.rows[1].placements[0].returnedId, tracks[1].id);
+    equal(report.rows[1].id, snapshot.occurrences[1].original_id);
+    equal(report.rows[2].candidates[0].conflicts, ['explicit']);
+    equal(report.rows[3].candidates.length, 2);
+    equal(report.rows[5].placements.length, 1);
+});
+
+test('offline inventory keeps partial coverage visible and excludes unrelated and local rows', () => {
+    const { snapshot } = jonConnorDemo();
+    snapshot.liked_exported = false;
+    snapshot.playlists[0].exported = false;
+    snapshot.occurrences[0].artists = ['John Connor'];
+    snapshot.occurrences[1].is_local = true;
+    snapshot.occurrences[2].missing = true;
+    snapshot.occurrences[3].artists = ['Guest', 'Jon Connor'];
+    snapshot.account_id = 'private';
+    const report = reviewArtist(snapshot, [], '  JON   Connor ');
+    equal(report.incomplete, ['liked', 'demo']);
+    equal(report.unidentified, 1);
+    equal(report.excludedLocal, 1);
+    equal(report.rows.flatMap((row) => row.placements).length, 5);
+    equal(JSON.stringify(report).includes('private'), false);
+    snapshot.occurrences.push(snapshot.occurrences[0]);
+    throws(() => reviewArtist(snapshot, [], 'Jon Connor'), /Duplicate/);
+});
+
+test('a single audit surfaces coexisting IDs and relinks without assuming a direction', () => {
+    const { snapshot, artist } = jonConnorDemo();
+    snapshot.playlists[0].metadata.items = { total: 4 };
+    const result = reviewArtist(snapshot, [], artist);
+    equal(result.comparison, 'Within saved audit');
+    equal(result.incomplete, ['demo']);
+    const [old, relink, , , , other] = result.rows;
+    equal(old.candidates[0].track.id, other.id);
+    equal(other.candidates[0].track.id, old.id);
+    equal(relink.candidates[0].track.id, relink.placements[0].returnedId);
+    equal(relink.status, 'Relinked or unresolved ID');
+});
+
+test('one title cannot override version, artist, availability or missing evidence', () => {
+    const { snapshot, tracks, artist } = jonConnorDemo();
+    const track = structuredClone(tracks[0]);
+    track.artists[0].id = 'Z'.repeat(22);
+    track.duration_ms += 3001;
+    track.is_playable = false;
+    track.name += ' (Live)';
+    const first = () => reviewArtist(snapshot, [track], artist).rows[0];
+    equal(first().candidates[0].conflicts, ['title', 'artist IDs', 'duration', 'playability']);
+    Object.assign(track, tracks[0], { external_ids: undefined });
+    equal(first().status, 'Missing evidence');
+    throws(() => reviewArtist(snapshot, [track, tracks[0]], artist), /Conflicting/);
+    snapshot.occurrences[5].title = 'Different';
+    equal(first().status, 'Inconsistent observations');
+});
+
+test('240 synthetic likes and three playlists preserve all copies and block removals on a missed add', async () => {
+    const pairs = Array.from({ length: 240 }, (_, i) => ({
+        sourceUri: spotify.trackUri(String(i).padStart(22, '0')),
+        destinationUri: spotify.trackUri(String(i + 500).padStart(22, '0')),
+    }));
+    for (const loseCopy of [true, false]) {
+        const likes = new Set(pairs.map((pair) => pair.sourceUri));
+        const playlists = ['a', 'b', 'c'].map((id) => ({ id }));
+        const contents = new Map();
+        for (const [i, { id }] of playlists.entries()) {
+            const group = pairs.slice(i * 80, (i + 1) * 80);
+            contents.set(id, [
+                ...group.map((pair) => pair.sourceUri),
+                ...Array(25).fill(group[0].sourceUri),
+                group[0].destinationUri,
+            ]);
+        }
+        const inspect = async (id) => ({
+            rows: contents.get(id).map((uri) => ({ item: { uri } })),
+            total: contents.get(id).length,
+            snapshotId: 'fixture',
+        });
+        const rows = new Map();
+        for (const { id } of playlists) rows.set(id, (await inspect(id)).rows);
+        const targets = spotify.findTargets(playlists, rows, pairs);
+        const membership = async (uris) =>
+            Object.fromEntries(uris.map((uri) => [uri, likes.has(uri)]));
+        const liked = findLibraryTarget(pairs, await membership([...likes]));
+        let removals = 0;
+        const api = async (path, { method, body }) => {
+            const { uris, items } = JSON.parse(body);
+            if (method === 'DELETE') removals++;
+            if (path === '/me/library') {
+                equal(uris.length <= 40, true);
+                for (const uri of uris) method === 'PUT' ? likes.add(uri) : likes.delete(uri);
+                return;
+            }
+            const id = path.split('/')[2];
+            if (method === 'POST') {
+                equal(uris.length <= 100, true);
+                contents.get(id).push(...uris);
+                if (loseCopy && id === 'c' && uris.length < 100) contents.get(id).pop();
+            } else {
+                const removed = new Set(items.map((item) => item.uri));
+                contents.set(
+                    id,
+                    contents.get(id).filter((uri) => !removed.has(uri)),
+                );
+            }
+        };
+        let prepared;
+        const outcome = await runSafeMigration(targets, pairs, api, inspect, async () => {
+            prepared = await prepareLibraryMigration(liked, pairs, api, membership);
+            equal(prepared.phase, 'prepared');
+        });
+        if (loseCopy) {
+            equal(outcome.phase, 'verification-failed');
+            equal(removals, 0);
+            equal(likes.size, 480);
+        } else {
+            equal(outcome.phase, 'complete');
+            equal((await finishLibraryMigration(prepared, api, membership)).phase, 'complete');
+            equal(
+                [...likes],
+                pairs.map((pair) => pair.destinationUri),
+            );
+            for (const [i, { id }] of playlists.entries()) {
+                equal(contents.get(id).length, 106);
+                equal(
+                    contents.get(id).filter((uri) => uri === pairs[80 * i].destinationUri).length,
+                    27,
+                );
+            }
+        }
+    }
 });
 
 for (const [n, f] of tests) {

@@ -9,6 +9,9 @@ const port = Number(process.env.PORT || 5173);
 const files = new Map([
     ['/', 'index.html'],
     ['/index.html', 'index.html'],
+    ['/artist.html', 'artist.html'],
+    ['/artist-page.js', 'artist-page.js'],
+    ['/artist-review.js', 'artist-review.js'],
     ['/app.js', 'app.js'],
     ['/album-import.js', 'album-import.js'],
     ['/spotify.js', 'spotify.js'],

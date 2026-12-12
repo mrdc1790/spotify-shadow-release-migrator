@@ -4,6 +4,19 @@ The [audit change guide](https://github.com/mrdc1790/personal-music-library/blob
 connects the recent commits to older membership, availability, and repair findings.
 
 
+## December 12, 2026 — offline artist review
+
+[Jon Connor walkthrough](README.md#review-jon-connor-offline) uses fictional
+data. Review one audit or compare against an existing tracklist. No OAuth,
+live calls, automatic mapping, or changes to account-write rules. The
+December 11 policy pause remains in place.
+
+All 85 tests passed. A simulated 240-like run across three playlists kept
+315 replacement placements plus three existing copies. Dropping one
+addition blocked all removals. Chromium verified the mobile demo, file
+import, filter and download, then resumed an interrupted synthetic preview
+with zero writes. Real account coverage and release identity remain unknown.
+
 ## December 4, 2026 — open a saved placement as a one-playlist draft
 
 The historical handoff can populate a track pair and playlist scope after the
