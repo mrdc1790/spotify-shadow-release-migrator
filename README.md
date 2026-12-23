@@ -211,6 +211,24 @@ older scope set automatically.
 
 ## How to tell which kind of duplicate you have
 
+### Spotify share links and track IDs
+
+Some users have observed Spotify share links in the form
+`https://open.spotify.com/s/CODE`. The code is opaque: this app's parser accepts
+canonical `/track/ID` and `/album/ID` URLs, Spotify track or album URIs, and
+22-character IDs, but cannot extract an ID from an `/s/` link. Use a canonical
+URL or Spotify URI for the track or album instead. Availability of share-link
+formats can vary; this observation does not establish that Spotify will remove
+IDs from its Web API. The [Spotify ID documentation](https://developer.spotify.com/documentation/web-api/concepts/spotify-uris-ids)
+describes current IDs and URIs.
+
+Spotify has explained that a unique identifier in shared links can associate a
+share with a recipient who opens it. For a canonical URL with a query string,
+removing the `?` and everything after it removes that share identifier. An opaque
+`/s/` code cannot be cleaned in the same way, and opening it may register the
+share. Removing a share identifier does not make Spotify listening anonymous.
+See [Spotify's explanation](https://community.spotify.com/t5/Other-Podcasts-Partners-etc/Spotify-Messages-Reading-Personal-Emails/m-p/7426673).
+
 | What you see | Example | What to compare |
 | --- | --- | --- |
 | Two share links point to the same track ID | The same Spotify track URL with a different `si` query value | Read the ID in `/track/<ID>`. These links refer to one catalog object. |
