@@ -48,8 +48,12 @@ function render() {
         if (get('filter').value && get('filter').value !== row.status) continue;
         const details = document.createElement('details');
         add(details, 'summary', [row.evidence[0].title, row.status, counts(row)].join(' — '));
-        add(details, 'p', 'Observed source group · ' + row.id);
-        for (const item of row.evidence) add(details, 'p', 'Returned · ' + describe(item));
+        if (report.localReview) {
+            add(details, 'p', describe(row.evidence[0]));
+        } else {
+            add(details, 'p', 'Observed source group · ' + row.id);
+            for (const item of row.evidence) add(details, 'p', 'Returned · ' + describe(item));
+        }
         for (const candidate of row.candidates) {
             if (row.evidence.length > 1)
                 add(details, 'p', 'Compared with returned ID · ' + candidate.comparedWith);
@@ -66,11 +70,12 @@ function render() {
             add(
                 list,
                 'li',
-                (item.source === 'liked' ? 'Liked Songs' : item.source) +
+                (item.source === 'liked' ? 'Liked Songs' : item.name || item.source) +
                     ' #' +
                     (item.position + 1) +
-                    ' · returned ' +
-                    (item.returnedId ?? 'unknown'),
+                    (report.localReview
+                        ? ' (historical)'
+                        : ' · returned ' + (item.returnedId ?? 'unknown')),
             );
         }
         details.append(list);
@@ -79,7 +84,7 @@ function render() {
 }
 
 function show(data, demo) {
-    report = reviewArtist(data.snapshot, data.tracks, data.artist);
+    report = reviewArtist(data.snapshot, data.tracks, data.artist, data.localAlbum);
     const { rows, incomplete, unidentified, excludedLocal, catalogSize } = report;
     get('heading').textContent = (demo ? 'Fictional demo · ' : '') + report.artist;
     get('coverage').textContent = [
@@ -99,7 +104,7 @@ function show(data, demo) {
     const liked = placements.filter((item) => item.source === 'liked').length;
     get('totals').textContent =
         rows.length +
-        ' ID groups · ' +
+        (report.localReview ? ' local rows · ' : ' ID groups · ') +
         liked +
         ' Liked Songs observations · ' +
         (placements.length - liked) +
@@ -121,7 +126,7 @@ function show(data, demo) {
     get('report').scrollIntoView();
 }
 
-for (const id of ['artist', 'audit', 'catalog']) get(id).oninput = reset;
+for (const id of ['artist', 'audit', 'catalog', 'localAlbum']) get(id).oninput = reset;
 get('filter').onchange = render;
 get('demo').onclick = () => {
     reset();
@@ -142,7 +147,15 @@ get('review').onclick = async () => {
         const tracks = catalog ? JSON.parse(await catalog.text()) : [];
         if (revision !== current) return;
         get('notice').textContent = '';
-        show({ snapshot, tracks, artist: get('artist').value.trim() }, false);
+        show(
+            {
+                snapshot,
+                tracks,
+                artist: get('artist').value.trim(),
+                localAlbum: get('localAlbum').value.trim(),
+            },
+            false,
+        );
     } catch {
         if (revision === current)
             get('notice').textContent =

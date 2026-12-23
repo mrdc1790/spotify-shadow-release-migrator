@@ -2234,6 +2234,84 @@ test('240 synthetic likes and three playlists preserve all copies and block remo
     }
 });
 
+test('offline album review preserves local positions and conflicting version evidence', () => {
+    const album = { name: 'Demo' };
+    const local = {
+        source: 'p',
+        is_local: true,
+        title: 'Song (Live)',
+        artists: ['Singer'],
+        raw: { item: { album } },
+        duration_ms: 1000,
+    };
+    const snapshot = {
+        playlists: [
+            { exported: true, metadata: { id: 'p', snapshot_id: 'v1', items: { total: 2 } } },
+        ],
+        occurrences: [0, 1].map((position) => ({ ...local, position })),
+    };
+    const track = {
+        id: 'a'.repeat(22),
+        name: 'Song',
+        artists: [{ name: 'Singer' }],
+        album,
+        is_playable: false,
+        duration_ms: 6000,
+    };
+    const review = () => reviewArtist(snapshot, [track], '', ' demo ').rows;
+    equal(
+        review().map((row) => row.placements[0].position),
+        [0, 1],
+    );
+    equal(review()[0].candidates[0].conflicts, ['title', 'duration', 'playability']);
+    equal(review()[0].placements[0].snapshotId, 'v1');
+    snapshot.occurrences.pop();
+    equal(review()[0].status, 'Incomplete playlist evidence');
+    track.album = { name: 'Other' };
+    equal(review()[0].candidates, []);
+});
+
+test('private local rehearsal checks snapshots, duplicate additions, order and final readback', async () => {
+    const local = 'spotify:local:Demo:Test:Song:10';
+    const dest = 'spotify:track:' + 'a'.repeat(22);
+    const state = (snapshotId, uris) => ({
+        id: 'p',
+        public: false,
+        collaborative: false,
+        snapshotId,
+        uris,
+        total: uris.length,
+    });
+    const start = state('one', [local, dest, local, local]);
+    const plan = (current, positions = [0, 2]) =>
+        spotify.rehearseLocalReplacement(start, current, positions, dest);
+    for (const change of [
+        { public: true },
+        { collaborative: true },
+        { total: 5 },
+        { snapshotId: 'two' },
+    ])
+        throws(() => plan({ ...start, ...change }), /private playlist/);
+    throws(() => plan(start, [0, 0]), /Invalid/);
+    throws(() => plan(start, [1]), /Invalid/);
+    const rehearsal = plan(start);
+    equal(rehearsal.additions, [dest, dest]);
+    throws(() => rehearsal.verifyAdd(state('two', [...start.uris, dest])), /verify/);
+    throws(
+        () => rehearsal.verifyAdd(state('two', [dest, local, local, local, dest, dest])),
+        /verify/,
+    );
+    const removal = rehearsal.verifyAdd(state('two', [...start.uris, dest, dest]));
+    equal(removal.positions, [2, 0]);
+    equal(removal.snapshotId, 'two');
+    throws(() => removal.verifyFinal(state('three', [dest, dest, dest])), /final/);
+    equal(removal.verifyFinal(state('three', [dest, local, dest, dest])), true);
+    await rejects(
+        runSafeMigration([{ sourceUris: [local] }], [{ sourceUri: local, destinationUri: dest }]),
+        /offline/,
+    );
+});
+
 for (const [n, f] of tests) {
     try {
         await f();

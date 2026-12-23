@@ -1,5 +1,14 @@
 # Work status
 
+## December 21, 2026 - local album review
+
+Use [offline local album review](README.md#review-local-files-by-album) for saved
+placements. The normal one-playlist draft and finished outcome archive already
+work for exact Spotify IDs. Neither supports local removal. All 87 tests passed,
+including a synthetic private playlist rehearsal. Chromium exercised both review
+modes. Live previews and writes remain paused. A private live pilot still needs
+API and retention review and separate approval.
+
 The [audit change guide](https://github.com/mrdc1790/personal-music-library/blob/main/docs/AUDIT_CHANGE_GUIDE.md)
 connects the recent commits to older membership, availability, and repair findings.
 

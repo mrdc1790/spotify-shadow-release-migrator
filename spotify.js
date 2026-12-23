@@ -445,8 +445,69 @@ function sameCounts(expected, actual) {
 }
 export const playlistCapacity = 10_000;
 
+// Pure rehearsal only. These positions must never be sent to the live URI executor.
+export function rehearseLocalReplacement(preview, current, positions, destination) {
+    const playlistId = preview?.id;
+    const valid = (state) =>
+        state?.id === playlistId &&
+        state.public === false &&
+        state.collaborative === false &&
+        typeof state.snapshotId === 'string' &&
+        Boolean(state.snapshotId.trim()) &&
+        Array.isArray(state.uris) &&
+        state.uris.length === state.total &&
+        Array.from(state.uris).every((uri) => typeof uri === 'string' && uri.length > 0);
+    const same = (a, b) => a.length === b.length && a.every((uri, i) => uri === b[i]);
+    if (
+        !playlistId ||
+        !valid(preview) ||
+        !valid(current) ||
+        current.snapshotId !== preview.snapshotId ||
+        !same(current.uris, preview.uris)
+    )
+        throw new Error('Expected the same complete private playlist and snapshot.');
+    const selected = new Set(positions);
+    const source = current.uris[positions[0]];
+    if (
+        !source?.startsWith('spotify:local:') ||
+        typeof destination !== 'string' ||
+        !/^spotify:track:[a-zA-Z0-9]{22}$/.test(destination) ||
+        selected.size !== positions.length ||
+        [...selected].some((i) => !Number.isSafeInteger(i) || current.uris[i] !== source) ||
+        current.total + selected.size > playlistCapacity
+    )
+        throw new Error('Invalid local selection, destination or capacity.');
+    const additions = Array(selected.size).fill(destination);
+    const appended = [...current.uris, ...additions];
+    const expected = appended.filter((_, i) => !selected.has(i));
+    const version = current.snapshotId;
+    return {
+        additions,
+        verifyAdd(after) {
+            if (!valid(after) || after.snapshotId === version || !same(appended, after.uris))
+                throw new Error('Could not verify additions and original order.');
+            const snapshotId = after.snapshotId;
+            return {
+                snapshotId,
+                positions: [...selected].sort((a, b) => b - a),
+                verifyFinal(final) {
+                    if (!valid(final) || final.snapshotId === snapshotId || !same(expected, final.uris))
+                        throw new Error('Unexpected final playlist.');
+                    return true;
+                },
+            };
+        },
+    };
+}
+
 export async function runSafeMigration(targets, replacements, api, inspectPlaylist, beforeWrites,
     onVerification = () => {}) {
+    const local = (uri) => uri?.startsWith('spotify:local:');
+    if (
+        replacements.some((pair) => local(pair.sourceUri) || local(pair.destinationUri)) ||
+        targets.some((target) => target.sourceUris.some(local))
+    )
+        throw new Error('Local files are offline review only.');
     const bySource = new Map(replacements.map((r) => [r.sourceUri, r.destinationUri]));
     const additions = targets.map((target) =>
         target.sourceUris.flatMap((uri) => Array(target.sourceCounts?.[uri] || 1).fill(bySource.get(uri))),

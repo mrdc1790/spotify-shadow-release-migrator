@@ -35,6 +35,14 @@
                         <small>Optional JSON array of Spotify track objects</small></label
                     >
                     <input type="file" id="catalog" accept=".json" />
+                    <label for="localAlbum"
+                        >Local-file review by album
+                        <small
+                            >Optional. An exact album name replaces the artist filter. Full titles
+                            and credits may differ. Review only.</small
+                        >
+                    </label>
+                    <input id="localAlbum" placeholder="Leave empty for artist review" />
                     <p><button id="review">Review files</button></p>
                     <p class="fine">
                         Use existing local files only. Without a tracklist, the review compares

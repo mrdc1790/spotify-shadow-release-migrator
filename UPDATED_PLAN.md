@@ -172,8 +172,8 @@ The [shared integration roadmap](https://github.com/mrdc1790/personal-music-libr
 implementation order and acceptance criteria. Its sequence supersedes the
 October 2 sequence below: align docs, validate a manual workflow,
 specify a proposal contract, add read-only export/import, return outcomes, then
-consider incremental preview and executor consolidation. Those phases are planned
-except documentation alignment; no bridge or live trial was implemented here.
+consider incremental preview and executor consolidation. The historical handoff and finished outcome archive have since shipped.
+Reusing imported placements for current reads remains deferred.
 
 The catalog owns discovery/history/evidence; the browser is the preferred future
 reviewed execution interface. Existing Python execution retains its restrictions

@@ -128,26 +128,16 @@ The queue permits one in-flight request and enforces a 350 ms minimum interval
 before dispatching the next request. This makes concurrent callers wait rather
 than burst requests at Spotify.
 
-On a `429`, the active queue waits for the complete `Retry-After` value before
-retrying. The cooldown applies to the requests behind it as well. The client
-retries a request up to five times and displays the stated wait while it is
-paused.
-
-Track mode now uses Spotify’s multiple-tracks endpoint to load source and
-destination metadata in one request. The scan control is disabled until the
-preview completes or fails, preventing overlapping scans.
-
-The conversion of `Retry-After` to milliseconds lives in `spotify.js` and has a
-focused test that confirms a long cooldown is not truncated. The default for a
-missing, malformed, or zero header is one second; Spotify has historically
-returned zero in some 429 responses, so a short nonzero fallback avoids an
-immediate retry loop.
+A positive Retry-After delays the entire queue. Automatic retries are bounded
+by five retries and a maximum automatic wait of 60 seconds. Longer waits stop
+the operation and preserve the deadline. Missing, malformed or nonpositive
+values block automatic retry. The 30-second minimum before a deliberate
+recovery check does not predict when Spotify will allow requests again.
 
 ## What this cannot solve
 
 Client-side pacing prevents this page from creating avoidable bursts. It cannot
-override a quota already consumed by other activity using the same Spotify
-Client ID, nor can it increase a development-mode app’s quota. If a freshly
+override a quota already consumed by other Development Mode apps owned by the same developer, nor can it increase a development-mode app’s quota. If a freshly
 reloaded page continues to get a 429 after the queued cooldown, inspect the
 Client ID’s request activity and quota mode in the Spotify Developer Dashboard,
 then wait for the reported cooldown before retrying.

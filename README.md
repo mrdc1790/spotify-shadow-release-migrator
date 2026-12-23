@@ -21,6 +21,28 @@ historical source placement. This fills the exact track pair and playlist
 scope in Track mode. **Build preview** checks current Spotify state, and
 **Confirm migration** remains the account-write step.
 
+## Review local files by album
+
+Open the offline artist page at /artist.html. Choose an existing audit snapshot
+and enter an exact album name under **Local-file review by album**. This replaces
+the artist filter. Choose **Review files**. Supply a saved Spotify track array
+to compare against that album instead of the tracks in the audit.
+
+Each local playlist occurrence has its own position. The review compares titles
+before parentheses, brackets or featured credits and displays differences in
+full titles, artists, explicit labels, duration and playability. Even a unique
+match needs review. Incomplete sources leave gaps. The download is private
+historical evidence and cannot be submitted as a migration.
+
+The offline rehearsal checks one private, noncollaborative playlist. It models
+appending one copy per selected position, verifying the entire ordered list
+and checking the final result after removal. It cannot write to Spotify.
+[Spotify's playlist guide](https://developer.spotify.com/personal/documentation/web-api/concepts/playlists#local-files)
+says local files require positions, which resolve against the latest state even
+with a snapshot ID. The [removal reference](https://developer.spotify.com/personal/documentation/web-api/reference/remove-items-playlist)
+shows URI objects. The positional request format and concurrent edits remain
+unverified. The API cannot add a local file back.
+
 ## Review Jon Connor offline
 
 Run `npm run test:browser` and open **Review an artist offline** at the

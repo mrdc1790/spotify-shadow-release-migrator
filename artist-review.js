@@ -72,10 +72,19 @@ function compare(left, right) {
     return { track: right, conflicts, unknown };
 }
 
-export function reviewArtist(snapshot, tracks, artist) {
+// A shortened title is a discovery hint only. Compare full credits and versions below.
+function baseTitle(title) {
+    return normalize(title)
+        .split(/\s*[(\[]|\s+(?:feat|ft)\./)[0]
+        .trim();
+}
+
+export function reviewArtist(snapshot, tracks, artist, localAlbum = '') {
+    const album = normalize(localAlbum);
     const name = normalize(artist);
+    const locals = [];
     if (
-        !name ||
+        (!album && !name) ||
         !Array.isArray(snapshot?.occurrences) ||
         !Array.isArray(snapshot.playlists) ||
         !Array.isArray(tracks)
@@ -87,14 +96,17 @@ export function reviewArtist(snapshot, tracks, artist) {
         if (!id || sources.has(id)) throw new Error('Invalid playlist manifest.');
         sources.set(id, playlist.exported === true);
     }
-    const hasArtist = (track) => track.artists.some((credit) => normalize(credit) === name);
+    const matches = (track) =>
+        album
+            ? normalize(track.album) === album
+            : track.artists.some((credit) => normalize(credit) === name);
     const catalog = new Map();
     const compareWithinAudit = tracks.length === 0;
     for (const raw of tracks) {
         if (!validId(raw?.id) || !raw.name || !raw.artists?.length || raw.is_local)
             throw new Error('Expected Spotify tracks with IDs, names and artist credits.');
         const track = recording(raw);
-        if (!hasArtist(track)) continue;
+        if (!matches(track)) continue;
         if (
             catalog.has(track.id) &&
             JSON.stringify(catalog.get(track.id)) !== JSON.stringify(track)
@@ -116,6 +128,17 @@ export function reviewArtist(snapshot, tracks, artist) {
         seen.add(row.position);
         if (row.missing || !row.artists?.length) {
             unidentified++;
+            continue;
+        }
+        if (album) {
+            const raw = row.raw?.item ?? row.raw?.track;
+            if (normalize(raw?.album?.name) !== album) continue;
+            const track = observed(row);
+            if (row.is_local && row.source !== 'liked') {
+                locals.push({ row, track });
+            } else if (!row.is_local && compareWithinAudit && validId(track.id)) {
+                catalog.set(JSON.stringify(track), track);
+            }
             continue;
         }
         if (!row.artists.some((credit) => normalize(credit) === name)) continue;
@@ -183,6 +206,33 @@ export function reviewArtist(snapshot, tracks, artist) {
         }
     }
     const rows = [];
+    const playlists = new Map(snapshot.playlists.map((p) => [p.metadata.id, p]));
+    for (const { row, track } of locals) {
+        const title = baseTitle(track.title);
+        const candidates = [...catalog.values()]
+            .filter((other) => title && baseTitle(other.title) === title)
+            .map((other) => compare(track, other));
+        const playlist = playlists.get(row.source);
+        const placement = {
+            source: row.source,
+            name: playlist.metadata.name,
+            position: row.position,
+            snapshotId: playlist.metadata.snapshot_id ?? null,
+        };
+        let status = 'No candidate';
+        if (incomplete.includes(row.source) || !placement.snapshotId)
+            status = 'Incomplete playlist evidence';
+        else if (candidates.length > 1) status = 'Multiple observations';
+        else if (candidates.length === 1)
+            status = candidates[0].conflicts.length ? 'Conflicting evidence' : 'Review candidate';
+        rows.push({
+            id: row.source + '#' + (row.position + 1),
+            evidence: [track],
+            placements: [placement],
+            candidates,
+            status,
+        });
+    }
     for (const { id, observations, placements } of groups.values()) {
         const evidence = [...observations.values()];
         const candidates = [];
@@ -209,7 +259,8 @@ export function reviewArtist(snapshot, tracks, artist) {
         rows.push({ id, evidence, placements, candidates, status });
     }
     return {
-        artist,
+        artist: album ? localAlbum : artist,
+        localReview: Boolean(album),
         captured: snapshot.created_at,
         auditStatus: snapshot.status ?? 'unknown',
         selectedOnly: Boolean(snapshot.selected_playlists),
