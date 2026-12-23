@@ -1,7 +1,11 @@
 # Migrator recovery and personal-library integration plan
 
-Status reviewed against both upstream checkouts on **December 3, 2026**.
-See [work status](WORK_STATUS.md) for test evidence and current limitations.
+The delivery table below reflects the **December 3, 2026** baseline.
+[Work status](WORK_STATUS.md#december-21-2026---local-album-review) records the
+later offline local album review and synthetic rehearsal. Local-file removal
+remains unsupported. Live previews and writes remain paused pending policy
+review and separate approval. The account-backed steps below describe future
+work if that pause is lifted.
 See the [audit change guide](https://github.com/mrdc1790/personal-music-library/blob/main/docs/AUDIT_CHANGE_GUIDE.md)
 for the published changes and their effect on saved evidence.
 
