@@ -676,12 +676,17 @@ async function scan() {
         progress = null;
         $('#scanProgress').hidden = true;
         queueSpotifyRequest.check();
+        // A paused startup can leave empty fields until the account draft loads.
+        for (const field of ['#source', '#destination']) {
+            if ($(field).value.trim()) parseSpotifyInput($(field).value);
+        }
         await ensureAccount(true);
         // Preserve the last usable draft when a newly entered link is malformed.
         parseSpotifyInput($('#source').value);
         parseSpotifyInput($('#destination').value);
         const playlistScope = $('#playlistScope').value.trim();
         const playlistId = parsePlaylistScope(playlistScope);
+        await ensureAccount(true);
         await previewStore.save(checkpointKey('draft'), {
             version: 1,
             source: $('#source').value.trim(),

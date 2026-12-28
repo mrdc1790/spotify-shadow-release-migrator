@@ -74,6 +74,21 @@ test('parses track and album inputs', () => {
     });
 });
 
+test('opaque share links explain how to find an ID before account lookup', async () => {
+    const id = 'a'.repeat(22);
+    equal(parseSpotifyInput(id), { type: null, id });
+    for (const field of ['#source', '#destination']) {
+        const app = appFixture();
+        app.element(field).value = ' https://open.spotify.com/s/privateCode?si=privateTag ';
+        await app.scan();
+        equal(app.calls, []);
+        const message = app.element('#status').textContent;
+        equal(message.includes('web player address bar'), true);
+        equal(/privateCode|privateTag/.test(message), false);
+    }
+    throws(() => parseSpotifyInput('https://example.org/s/code'), /Enter a Spotify/);
+});
+
 test('honors Spotify Retry-After without truncating a long cooldown', () => {
     equal(retryAfterMilliseconds('24000'), 24000000);
     equal(retryAfterMilliseconds(null), 30000);

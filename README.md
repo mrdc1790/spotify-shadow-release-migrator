@@ -216,8 +216,10 @@ older scope set automatically.
 Some users have observed Spotify share links in the form
 `https://open.spotify.com/s/CODE`. The code is opaque: this app's parser accepts
 canonical `/track/ID` and `/album/ID` URLs, Spotify track or album URIs, and
-22-character IDs, but cannot extract an ID from an `/s/` link. Use a canonical
-URL or Spotify URI for the track or album instead. Availability of share-link
+22-character IDs, but cannot extract an ID from an `/s/` link. The preview checks
+the source and destination locally before starting a scan. It never follows
+the share link. In the Spotify web player, find the track or album directly
+and copy its address from the browser bar, or paste its Spotify URI. Availability of share-link
 formats can vary; this observation does not establish that Spotify will remove
 IDs from its Web API. The [Spotify ID documentation](https://developer.spotify.com/documentation/web-api/concepts/spotify-uris-ids)
 describes current IDs and URIs.

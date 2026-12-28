@@ -159,6 +159,10 @@ export function buildAuthorizationUrl({ clientId, redirectUri, scopes, challenge
 
 export function parseSpotifyInput(input) {
     const value = String(input || '').trim();
+    if (/^https?:\/\/open\.spotify\.com\/s\/[^/?#]+/i.test(value))
+        throw new Error(
+            'This Spotify share link hides the item ID. Copy the track or album URL from the Spotify web player address bar, or paste its Spotify URI or 22-character ID. Opening a shared link may identify you to the sender.',
+        );
     let match = value.match(/^spotify:(track|album):([A-Za-z0-9]{22})$/);
     if (match) return { type: match[1], id: match[2] };
     try {
