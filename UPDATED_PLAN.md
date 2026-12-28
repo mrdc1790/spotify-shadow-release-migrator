@@ -100,6 +100,14 @@ follow-up work.
    and add it to catalog history. Use **Saved repair attempts** to recover
    local evidence of an unfinished run. Review current state before considering
    a new repair. Automated reconciliation remains a separate follow-up.
+   The offline test "unfinished duplicate repair" restores a pending POST
+   with two source copies and one existing destination. A fresh scoped scan
+   shows zero sources after success, two after a failed add, two after an
+   add without removal, and one after an external edit. The last three
+   previews allow confirmation. Inspect destination counts and order first:
+   retrying after an unacknowledged successful add can add two extra copies.
+   The journal stays unresolved in all four cases. It lacks the ordered
+   baseline needed to attribute edits. No retry runs during recovery or scan.
 6. **Validate later reuse of imported evidence.** Freshly enumerate all
    playlists, check versions across positive and negative historical results, read
    changed/new/unresolved sources, and freshly check selected Liked Songs and

@@ -529,7 +529,8 @@ function appFixture(playlistStatus = 200, membership = [true, false], savedUntil
         parseImportPlaylist,
         previewAlbumImport,
         importPlaylistName: "2026 — Unexplored Albums",
-        createPreviewStore: overrides.createPreviewStore || createPreviewStore,
+        createPreviewStore: overrides.createPreviewStore || ((options) =>
+            createPreviewStore({ ...options, sessionStorage: sessionFixture() })),
         reviewCatalogHandoff,
         clearRepairs,
         readRepairs,
@@ -716,6 +717,58 @@ test('preview and execution stay within the selected playlist', async () => {
     equal(reopened.calls.map(([, method]) => method), ['GET']);
     equal(spotifyReadTarget(`/v1${path}?fields=name`).searchParams.get('fields'), 'name');
     await rejects(async () => spotifyReadTarget(`/v1${path}/items?fields=name`), /Unsupported fields/);
+});
+
+test('unfinished duplicate repair requires review against fresh playlist evidence', async () => {
+    const id = '1'.repeat(22);
+    const source = 'a'.repeat(22);
+    const destination = 'b'.repeat(22);
+    const before = [source, destination, source];
+    const original = appFixture();
+    const receipt = {
+        format: 'spotify-migrator-outcome-1', id: 'offline', account: 'synthetic-account',
+        started_at: '2026-12-03T18:00:00Z', phase: 'running',
+        mappings: [{ source_uri: spotify.trackUri(source), destination_uri: spotify.trackUri(destination) }],
+        writes: [{ target: id, method: 'POST', http_status: null }],
+        playlists: [{ id, preflight_version: 'v1', final_verified: false }],
+        liked_songs: 'excluded',
+    };
+    saveRepair(original.localStorage, 'synthetic-client', receipt);
+    for (const [version, rows, remaining] of [
+        ['v3', [destination, destination, destination], 0],
+        ['v1', before, 2],
+        ['v2', [...before, destination, destination], 2],
+        ['v9', [destination, source], 1],
+    ]) {
+        const app = appFixture(200, [true, false], 0, { storage: new Map(original.storage) });
+        await app.init();
+        app.element('#savedRepair').value = receipt.id;
+        app.element('#savedRepair').onchange();
+        equal(app.element('#savedRepairStatus').textContent.includes('unknown result'), true);
+        equal(app.element('#execute').disabled, true);
+        app.element('#source').value = source;
+        app.element('#destination').value = destination;
+        app.element('#playlistScope').value = id;
+        app.setFetch(async (url, options) => {
+            const target = new URL(url, 'http://localhost');
+            if (!target.pathname.includes('/playlists/' + id)) return app.originalFetch(url, options);
+            equal(options.method || 'GET', 'GET');
+            const data = {
+                name: 'Synthetic', snapshot_id: version, total: rows.length, next: null,
+                items: rows.map(track => ({ item: { uri: spotify.trackUri(track) } })),
+            };
+            return { ok: true, status: 200, headers: { get: () => null }, json: async () => data };
+        });
+        const list = app.element('#playlistList');
+        const labels = [];
+        list.append = item => labels.push(item.textContent);
+        await app.scan();
+        equal(labels.map(label => Number(label.split(' — ')[1].split(' ')[0])), remaining ? [remaining] : []);
+        equal(Number(app.element('#targetCount').textContent), Number(remaining > 0));
+        equal(app.element('#execute').disabled, remaining === 0);
+        equal(app.calls.every(([, method]) => method === 'GET'), true);
+        equal(readRepairs(app.localStorage, 'synthetic-client', receipt.account), [receipt]);
+    }
 });
 
 test('repair journal scopes unfinished attempts to account and app and erases only that app', () => {
