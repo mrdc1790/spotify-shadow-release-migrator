@@ -177,8 +177,9 @@ attempt can be downloaded as a private progress file. Inspect the current
 playlist and build a fresh preview before considering another repair. Saved
 attempts never restore confirmation or replay a write.
 
-Browser storage can be cleared or become unavailable. Save a copy in the
-catalog if you need longer retention. **Disconnect** clears local repair
+Keep recovery rehearsals synthetic during the live pause. Avoid copying
+Spotify repair history into a long-term catalog. Browser evidence can survive
+a restart and has no guaranteed automatic expiry. **Disconnect** clears local repair
 history for the configured Spotify app.
 
 ## Cross-client disagreement and current scope

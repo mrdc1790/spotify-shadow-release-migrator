@@ -96,8 +96,9 @@ follow-up work.
 4. **Open the export for read-only review.** The browser checks version, account,
    counts, positions, and coverage. It shows historical observations. Fresh
    Spotify discovery and confirmation remain separate user actions.
-5. **Archive a finished browser repair outcome.** Download the private result
-   and add it to catalog history. Use **Saved repair attempts** to recover
+5. **Rehearse recovery with fictional inputs.** Keep live receipt export
+   and long-term catalog import on hold pending retention review.
+   Use **Saved repair attempts** to recover
    local evidence of an unfinished run. Review current state before considering
    a new repair. Automated reconciliation remains a separate follow-up.
    The offline test "unfinished duplicate repair" restores a pending POST
