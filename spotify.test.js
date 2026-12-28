@@ -1,3 +1,4 @@
+import { rehearseDiscovery } from './discovery-rehearsal.js';
 import { jonConnorDemo, reviewArtist } from './artist-review.js';
 import { spawn } from 'child_process';
 import { once } from 'events';
@@ -967,6 +968,122 @@ test('catalog handoff validates provenance and ordered historical observations',
     corrupt.sources[0].occurrences[2].position = 2;
     corrupt.sources[1].coverage = 'complete';
     throws(() => reviewCatalogHandoff(corrupt, 'legacy'), /conflicting source coverage/);
+});
+
+function discoveryFixture() {
+    const sourceId = 's'.repeat(22);
+    const destinationId = 'd'.repeat(22);
+    const other = 'n'.repeat(22);
+    const date = '2026-01-01T00:00:00Z';
+    const playlists = ['1', '2', '3', '4', '5'].map(name => name.repeat(22));
+    function saved(id, tracks, coverage = 'complete') {
+        return {
+            id, name: 'Fictional', coverage, version: id === 'liked' ? null : 'v1',
+            provider_total: tracks.length, observed_count: tracks.length, failure: null,
+            completed_at: date, validated_at: null,
+            occurrences: tracks.map((track, position) => ({
+                position, returned_id: track, returned_uri: spotify.trackUri(track),
+                original_id: null, local: false, missing: false, identity_basis: 'returned_uri_only',
+            })),
+        };
+    }
+    const document = {
+        format: 'spotify-migrator-discovery-1', producer: 'personal-music-library', exported_at: date,
+        snapshot: { id: 1, checksum: 'c'.repeat(64), account: 'synthetic', captured_at: date,
+            checkpoint_at: null, api_mode: 'development', market: 'US' },
+        discovery: { coverage: 'complete', observed_playlists: 4, provider_total: 4, failure: null },
+        pair: { source_id: sourceId, destination_id: destinationId },
+        sources: [
+            saved(playlists[0], [sourceId, destinationId, sourceId]),
+            saved(playlists[1], [other]), saved(playlists[2], [other]),
+            saved(playlists[3], [other], 'unresolved'), saved('liked', [sourceId]),
+        ],
+    };
+    const live = new Map([
+        [playlists[0], [sourceId, destinationId, sourceId]], [playlists[1], [other]],
+        [playlists[2], [other, sourceId]], [playlists[3], [destinationId]], [playlists[4], [sourceId]],
+    ]);
+    const reads = { versions: 0, pages: 0, liked: 0 };
+    async function versionOf(id) {
+        reads.versions++;
+        return id === playlists[2] ? 'v2' : 'v1';
+    }
+    async function readPage(url) {
+        const path = new URL(url);
+        const id = path.pathname.split('/')[3];
+        if (path.origin !== new URL(spotify.API_BASE).origin || !live.has(id))
+            throw new Error('Unexpected fictional route.');
+        if (path.searchParams.has('fields')) return { snapshot_id: await versionOf(id) };
+        reads.pages++;
+        const items = live.get(id).map(track => ({ item: { uri: spotify.trackUri(track) } }));
+        return { items, total: items.length, next: null };
+    }
+    async function membership() {
+        reads.liked++;
+        return [false, true];
+    }
+    const current = { account: 'synthetic', sourceId, destinationId, market: 'US', apiMode: 'development',
+        manifestComplete: true, playlists, versionOf, readPage, membership };
+    return { current, document, reads, live };
+}
+
+test('offline version rehearsal agrees with cold reads and rechecks both fresh targets and likes', async () => {
+    const cold = discoveryFixture();
+    const baseline = [];
+    for (const id of cold.current.playlists) {
+        const { rows } = await spotify.inspectFreshPlaylist(id, cold.current.readPage);
+        baseline.push(rows.map(row => row.item.uri));
+    }
+    const likes = await cold.current.membership();
+    equal(cold.reads, { versions: 10, pages: 5, liked: 1 });
+
+    const { current, document, reads, live } = discoveryFixture();
+    const { comparisons, liked } = await rehearseDiscovery(document, current);
+    equal(comparisons.map(row => row.rows), baseline);
+    equal(comparisons.map(row => row.reused), [true, true, false, false, false]);
+    equal(liked, likes);
+    equal(reads, { versions: 9, pages: 3, liked: 1 });
+
+    // Even a matching version during comparison cannot replace execution-time evidence.
+    live.set(current.playlists[0], [current.destinationId]);
+    const sourceUri = spotify.trackUri(current.sourceId);
+    const destinationUri = spotify.trackUri(current.destinationId);
+    const unexpected = [];
+    const outcome = await runSafeMigration([{
+        id: current.playlists[0], name: 'Fictional', sourceUris: [sourceUri],
+        sourceCounts: { [sourceUri]: 2 }, destinationCounts: { [destinationUri]: 1 },
+    }], [{ sourceUri, destinationUri }], async () => unexpected.push('write'),
+    id => spotify.inspectFreshPlaylist(id, current.readPage), async () => unexpected.push('liked'));
+    equal(outcome.phase, 'preflight-failed');
+    equal(unexpected, []);
+    equal(reads.pages, 4);
+});
+
+test('offline evidence rejects wrong scope, unreadable metadata and unknown membership', async () => {
+    const { current, document, reads } = discoveryFixture();
+    await rejects(rehearseDiscovery(document, { ...current, account: 'other' }), /different Spotify account/);
+    await rejects(rehearseDiscovery(document, { ...current, sourceId: current.destinationId }), /exact pair/);
+    await rejects(rehearseDiscovery(document, { ...current, manifestComplete: false }), /manifest/);
+    equal(reads, { versions: 0, pages: 0, liked: 0 });
+    await rejects(rehearseDiscovery(document, { ...current, versionOf: async () => null }), /Unknown version/);
+    await rejects(rehearseDiscovery(document, { ...current, membership: async () => [false] }), /membership/);
+    await rejects(rehearseDiscovery(document, {
+        ...current, readPage: async () => { throw new Error('Fixture read interrupted'); },
+    }), /interrupted/);
+});
+
+test('offline comparison treats ambiguous rows, unknown totals and changed contexts as cold reads', async () => {
+    const { current, document } = discoveryFixture();
+    const [positive, negative] = document.sources;
+    positive.occurrences[0].returned_id = current.destinationId;
+    negative.provider_total = null;
+    const result = await rehearseDiscovery(document, current);
+    equal(result.comparisons.filter(row => row.reused).length, 0);
+    for (const change of [{ market: null }, { market: 'CA' }, { apiMode: 'other' }]) {
+        const fixture = discoveryFixture();
+        const report = await rehearseDiscovery(fixture.document, { ...fixture.current, ...change });
+        equal(report.comparisons.filter(row => row.reused).length, 0);
+    }
 });
 
 test('unreadable playlist keeps migration unavailable', async () => {

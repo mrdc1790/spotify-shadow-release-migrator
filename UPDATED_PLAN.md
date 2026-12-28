@@ -118,6 +118,38 @@ follow-up work.
 The catalog remains the primary development track. A selected-ID repair preview
 can run independently when needed.
 
+## Offline experiment: version checks against a cold scan
+
+Run `npm test` and look for the offline version rehearsal. The fixture in
+`spotify.test.js` uses five one-page playlists and a two-track membership
+lookup. The baseline reads the current playlists with `inspectFreshPlaylist`.
+The rehearsal calls the normal handoff validator and compares an invented
+current manifest with the capture. Both runs have the same ordered URIs,
+including two source placements around an existing destination.
+
+| Discovery strategy | Version reads | Item pages | Liked Songs checks | Total |
+| --- | ---: | ---: | ---: | ---: |
+| All fresh | 10 | 5 | 1 | 16 |
+| Compare then refresh | 9 | 3 | 1 | 13 |
+
+The selective pass checks three eligible versions. A positive and a negative
+still match. The changed negative, unfinished capture and new playlist each
+need an independent read with versions before and after. A changed version
+thus costs an additional lookup. Manifest retrieval and execution checks
+are excluded from both totals. The page savings depend on the share of
+unchanged playlists and their lengths.
+
+The experiment requires the same account, exact pair and known market and
+API mode for reuse. Unknown totals, relinks, missing items and inconsistent
+identity evidence require fresh pages. Unverified discovery or unreadable
+versions stop the comparison. Saved Liked Songs membership is never reused.
+A subsequent change to a positive playlist fails execution preflight before
+any playlist or library write in the synthetic test.
+
+`discovery-rehearsal.js` is a test helper outside the served app. Imported
+history remains read-only and cannot arm migration. A real or near-capacity
+run still requires the source-use and recovery gates.
+
 ## Integration acceptance
 
 - Reject unsupported/corrupt formats, wrong accounts, invalid positions/counts,
