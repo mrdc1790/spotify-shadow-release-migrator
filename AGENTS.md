@@ -65,7 +65,8 @@ checked and run relevant tests in each changed repository.
 Use the private [Personal Development Project](https://github.com/users/mrdc1790/projects/1)
 for substantial work, work spanning repositories, or meaningful blockers.
 Skip routine questions and small cleanups. Check the Project and relevant
-issues for an existing item before adding one. Keep status, area, and agreed
+issues for an existing item before adding one. Name drafts `repository-name — outcome`
+(exact names joined by ` / ` or `cross-repository` for broad work). Keep status, area, and agreed
 priority current. Mark Done after verification and link the evidence. Keep
 detailed plans in repository docs and private data out of tracking. If access
 is unavailable, continue and report the pending update. Summarize tracking
